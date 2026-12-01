@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Customer;
+use App\Models\Product;
+use App\Services\CashService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class PosController extends Controller
+{
+    public function __construct(private CashService $cash) {}
+
+    public function index(Request $request): View|RedirectResponse
+    {
+        $session = $this->cash->currentFor($request->user());
+
+        if (! $session) {
+            return redirect()->route('cash.index')->withErrors('Abre tu caja para empezar a vender.');
+        }
+
+        return view('pos.index', ['session' => $session]);
+    }
+
+    public function products(Request $request): JsonResponse
+    {
+        $branchId = $request->user()->branch_id;
+
+        $products = Product::active()
+            ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
+            ->search($request->string('q')->toString())
+            ->orderBy('name')
+            ->limit(24)
+            ->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'code' => $p->code,
+                'barcode' => $p->barcode,
+                'name' => $p->name,
+                'price' => (float) $p->sale_price,
+                'track_stock' => $p->track_stock,
+                'stock' => (float) ($p->stocks->first()->quantity ?? 0),
+            ]);
+
+        return response()->json($products);
+    }
+
+    public function customers(Request $request): JsonResponse
+    {
+        $term = $request->string('q')->toString();
+
+        $customers = Customer::where('is_active', true)
+            ->where(fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('doc_number', 'like', "{$term}%"))
+            ->orderBy('name')->limit(8)
+            ->get(['id', 'doc_type', 'doc_number', 'name']);
+
+        return response()->json($customers);
+    }
+}

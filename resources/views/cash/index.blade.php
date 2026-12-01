@@ -1,0 +1,63 @@
+<x-app-layout>
+    <x-slot name="header"><h2 class="text-xl font-semibold">Caja</h2></x-slot>
+    <div class="mx-auto max-w-3xl space-y-4 p-4">
+        @include('partials.flash')
+
+        @if (! $current)
+            <form method="POST" action="{{ route('cash.open') }}" class="space-y-3 rounded bg-white p-6 shadow">
+                @csrf
+                <h3 class="font-semibold">Abrir caja</h3>
+                <label class="block">Monto inicial en efectivo (S/)
+                    <input type="number" step="0.01" min="0" name="opening_amount" value="{{ old('opening_amount', 0) }}" class="mt-1 w-full rounded border-gray-300" required>
+                </label>
+                <button class="rounded bg-indigo-600 px-4 py-2 text-white">Abrir caja</button>
+            </form>
+        @else
+            <div class="rounded bg-white p-6 shadow">
+                <h3 class="mb-3 font-semibold">Caja abierta desde {{ $current->opened_at->format('d/m/Y H:i') }}</h3>
+                <dl class="grid grid-cols-2 gap-1 text-sm">
+                    <dt>Monto inicial</dt><dd class="text-right">S/ {{ number_format($summary['opening'], 2) }}</dd>
+                    <dt>Ventas en efectivo</dt><dd class="text-right">S/ {{ number_format($summary['cash_sales'], 2) }}</dd>
+                    @foreach ($summary['other_sales'] as $m => $v)
+                        <dt class="text-gray-500">Ventas {{ $m }}</dt><dd class="text-right text-gray-500">S/ {{ number_format($v, 2) }}</dd>
+                    @endforeach
+                    <dt>Ingresos</dt><dd class="text-right">S/ {{ number_format($summary['income'], 2) }}</dd>
+                    <dt>Egresos</dt><dd class="text-right">− S/ {{ number_format($summary['expense'], 2) }}</dd>
+                    <dt class="font-semibold">Efectivo esperado</dt><dd class="text-right font-semibold">S/ {{ number_format($summary['expected'], 2) }}</dd>
+                    <dt>Ventas emitidas</dt><dd class="text-right">{{ $summary['sales_count'] }}</dd>
+                </dl>
+                <a href="{{ route('pos.index') }}" class="mt-4 inline-block rounded bg-green-600 px-4 py-2 text-white">Ir al POS</a>
+            </div>
+
+            <form method="POST" action="{{ route('cash.movement') }}" class="grid gap-2 rounded bg-white p-4 shadow sm:grid-cols-5">
+                @csrf
+                <select name="type" class="rounded border-gray-300"><option value="income">Ingreso</option><option value="expense">Egreso</option></select>
+                <input type="number" step="0.01" min="0.01" name="amount" placeholder="Monto" class="rounded border-gray-300" required>
+                <input name="concept" placeholder="Concepto" class="rounded border-gray-300 sm:col-span-2" required>
+                <button class="rounded bg-gray-800 text-white">Registrar</button>
+            </form>
+
+            <form method="POST" action="{{ route('cash.close') }}" class="space-y-3 rounded bg-white p-6 shadow" onsubmit="return confirm('¿Cerrar la caja?')">
+                @csrf
+                <h3 class="font-semibold">Cerrar caja</h3>
+                <label class="block">Efectivo contado (S/)<input type="number" step="0.01" min="0" name="closing_amount" class="mt-1 w-full rounded border-gray-300" required></label>
+                <label class="block">Observaciones<input name="notes" class="mt-1 w-full rounded border-gray-300"></label>
+                <button class="rounded bg-red-600 px-4 py-2 text-white">Cerrar caja</button>
+            </form>
+        @endif
+
+        @if ($history->isNotEmpty())
+            <div class="rounded bg-white p-4 shadow">
+                <h3 class="mb-2 font-semibold">Últimos cierres</h3>
+                <table class="w-full text-sm">
+                    <thead class="text-left"><tr><th>Cierre</th><th>Cajero</th><th class="text-right">Esperado</th><th class="text-right">Contado</th><th class="text-right">Dif.</th></tr></thead>
+                    <tbody>@foreach ($history as $h)
+                        <tr class="border-t"><td class="py-1">{{ $h->closed_at->format('d/m H:i') }}</td><td>{{ $h->user->name }}</td>
+                            <td class="text-right">{{ number_format($h->expected_amount, 2) }}</td><td class="text-right">{{ number_format($h->closing_amount, 2) }}</td>
+                            <td class="text-right {{ $h->difference != 0 ? 'font-semibold text-red-600' : '' }}">{{ number_format($h->difference, 2) }}</td></tr>
+                    @endforeach</tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+</x-app-layout>

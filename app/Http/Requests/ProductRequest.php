@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class ProductRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true; // el acceso se controla con el middleware de rol
+    }
+
+    public function rules(): array
+    {
+        $id = $this->route('product')?->id;
+
+        return [
+            'category_id' => ['nullable', 'exists:categories,id'],
+            'code' => ['required', 'string', 'max:50', Rule::unique('products', 'code')->ignore($id)],
+            'barcode' => ['nullable', 'string', 'max:50'],
+            'name' => ['required', 'string', 'max:255'],
+            'unit_code' => ['required', 'string', 'max:4'],
+            'igv_affectation' => ['required', Rule::in(['10', '20', '30'])],
+            'cost_price' => ['required', 'numeric', 'min:0'],
+            'sale_price' => ['required', 'numeric', 'min:0'],
+            'min_stock' => ['nullable', 'numeric', 'min:0'],
+            'track_stock' => ['boolean'],
+            'is_active' => ['boolean'],
+        ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'track_stock' => $this->boolean('track_stock'),
+            'is_active' => $this->boolean('is_active'),
+            'min_stock' => $this->input('min_stock') ?: 0,
+        ]);
+    }
+}

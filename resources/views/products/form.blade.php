@@ -1,0 +1,42 @@
+<x-app-layout>
+    <x-slot name="header"><h2 class="text-xl font-semibold">{{ $product->exists ? 'Editar' : 'Nuevo' }} producto</h2></x-slot>
+    <div class="mx-auto max-w-3xl p-4">
+        @include('partials.flash')
+        <form method="POST" class="grid grid-cols-1 gap-4 rounded bg-white p-6 shadow sm:grid-cols-2"
+              action="{{ $product->exists ? route('products.update', $product) : route('products.store') }}">
+            @csrf @if ($product->exists) @method('PUT') @endif
+            <label>Código<input name="code" value="{{ old('code', $product->code) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Código de barras<input name="barcode" value="{{ old('barcode', $product->barcode) }}" class="mt-1 w-full rounded border-gray-300"></label>
+            <label class="sm:col-span-2">Nombre<input name="name" value="{{ old('name', $product->name) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Categoría
+                <select name="category_id" class="mt-1 w-full rounded border-gray-300">
+                    <option value="">—</option>
+                    @foreach ($categories as $c)<option value="{{ $c->id }}" @selected(old('category_id', $product->category_id) == $c->id)>{{ $c->name }}</option>@endforeach
+                </select>
+            </label>
+            <label>Unidad (SUNAT)
+                <select name="unit_code" class="mt-1 w-full rounded border-gray-300">
+                    @foreach (['NIU' => 'Unidad', 'KGM' => 'Kilogramo', 'LTR' => 'Litro', 'BX' => 'Caja', 'PK' => 'Paquete', 'ZZ' => 'Servicio'] as $k => $v)
+                        <option value="{{ $k }}" @selected(old('unit_code', $product->unit_code) === $k)>{{ $v }} ({{ $k }})</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>Costo (inc. IGV)<input type="number" step="0.0001" min="0" name="cost_price" value="{{ old('cost_price', $product->cost_price ?? 0) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Precio de venta (inc. IGV)<input type="number" step="0.0001" min="0" name="sale_price" value="{{ old('sale_price', $product->sale_price) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Afectación IGV
+                <select name="igv_affectation" class="mt-1 w-full rounded border-gray-300">
+                    @foreach (['10' => 'Gravado', '20' => 'Exonerado', '30' => 'Inafecto'] as $k => $v)
+                        <option value="{{ $k }}" @selected(old('igv_affectation', $product->igv_affectation) === (string) $k)>{{ $v }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>Stock mínimo<input type="number" step="0.001" min="0" name="min_stock" value="{{ old('min_stock', $product->min_stock ?? 0) }}" class="mt-1 w-full rounded border-gray-300"></label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="track_stock" value="1" @checked(old('track_stock', $product->track_stock))> Controlar stock</label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $product->is_active))> Activo</label>
+            <div class="flex gap-2 sm:col-span-2">
+                <button class="rounded bg-indigo-600 px-4 py-2 text-white">Guardar</button>
+                <a href="{{ route('products.index') }}" class="px-4 py-2 text-gray-600">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
