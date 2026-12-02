@@ -14,7 +14,7 @@
     <div>{{ $company->address }}</div>
     @if ($company->phone)<div>Tel: {{ $company->phone }}</div>@endif
     <div class="line"></div>
-    <div style="font-weight:bold;">{{ strtoupper($sale->document_type->label()) }}</div>
+    <div style="font-weight:bold;">{{ mb_strtoupper($sale->document_type->label()) }}</div>
     <div style="font-weight:bold;">{{ $sale->full_number }}</div>
     @unless ($sale->document_type->requiresSunat())<div style="font-size:7px;">(Documento interno, no válido como comprobante de pago)</div>@endunless
 </div>
@@ -27,7 +27,7 @@
 <table>
     @foreach ($sale->items as $i)
         <tr><td colspan="2">{{ $i->description }}</td></tr>
-        <tr><td>{{ $i->quantity + 0 }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
+       <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3).' kg' : ($i->quantity + 0) }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
     @endforeach
 </table>
 <div class="line"></div>

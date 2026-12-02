@@ -28,6 +28,18 @@ class ProductRequest extends FormRequest
             'min_stock' => ['nullable', 'numeric', 'min:0'],
             'track_stock' => ['boolean'],
             'is_active' => ['boolean'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'remove_image' => ['boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'image.image' => 'El archivo debe ser una imagen.',
+            'image.mimes' => 'Solo se permiten imágenes JPG, PNG o WebP.',
+            'image.max' => 'La imagen no puede superar los 4 MB.',
+            'image.uploaded' => 'No se pudo subir la imagen. Prueba con una que pese menos de 4 MB.',
         ];
     }
 
@@ -36,6 +48,7 @@ class ProductRequest extends FormRequest
         $this->merge([
             'track_stock' => $this->boolean('track_stock'),
             'is_active' => $this->boolean('is_active'),
+            'remove_image' => $this->boolean('remove_image'),
             'min_stock' => $this->input('min_stock') ?: 0,
         ]);
     }

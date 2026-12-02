@@ -19,8 +19,8 @@
                         <button type="button" @click="add(p)" class="rounded border bg-white p-3 text-left shadow-sm hover:border-indigo-500">
                             <div class="text-sm font-medium" x-text="p.name"></div>
                             <div class="mt-1 flex justify-between text-sm">
-                                <span class="font-semibold" x-text="'S/ ' + p.price.toFixed(2)"></span>
-                                <span :class="p.track_stock && p.stock <= 0 ? 'text-red-600' : 'text-gray-500'" x-text="p.track_stock ? 'Stock: ' + p.stock : ''"></span>
+                                <span class="font-semibold" x-text="'S/ ' + p.price.toFixed(2) + (p.by_weight ? ' / kg' : '')"></span>
+                                <span :class="p.track_stock && p.stock <= 0 ? 'text-red-600' : 'text-gray-500'" x-text="p.track_stock ? 'Stock: ' + p.stock + (p.by_weight ? ' kg' : '') : ''"></span>
                             </div>
                         </button>
                     </template>
@@ -59,10 +59,12 @@
                         <li class="flex items-center gap-2 py-2 text-sm">
                             <div class="flex-1">
                                 <div x-text="l.name"></div>
-                                <div class="text-gray-500" x-text="'S/ ' + l.price.toFixed(2)"></div>
+                                <div class="text-gray-500" x-text="l.by_weight ? (+l.qty || 0).toFixed(3) + ' kg × S/ ' + l.price.toFixed(2) : 'S/ ' + l.price.toFixed(2)"></div>
                             </div>
-                            <input type="number" step="0.001" min="0.001" x-model.number="l.qty" class="w-20 rounded border-gray-300 px-1 py-0.5 text-right">
-                            <span class="w-16 text-right font-medium" x-text="(l.qty * l.price).toFixed(2)"></span>
+                            <input type="number" :step="l.by_weight ? 0.001 : 1" :min="l.by_weight ? 0.001 : 1" x-model.number="l.qty"
+                                   @change="if (!l.by_weight) l.qty = Math.max(1, Math.round(l.qty || 1))"
+                                   class="w-20 rounded border-gray-300 px-1 py-0.5 text-right">
+                            <span class="w-16 text-right font-medium" x-text="lineTotal(l).toFixed(2)"></span>
                             <button type="button" class="text-red-600" @click="cart.splice(i, 1)">✕</button>
                         </li>
                     </template>
@@ -97,6 +99,54 @@
                         class="w-full rounded bg-green-600 py-3 text-lg font-semibold text-white disabled:opacity-50" x-text="busy ? 'Procesando…' : 'Cobrar'"></button>
             </aside>
         </div>
+
+        {{-- Peso o monto de un producto por kilo --}}
+        <div x-show="wp.open" x-cloak @keydown.window="onKey($event)"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div class="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-semibold" x-text="wp.product ? wp.product.name : ''"></h2>
+                        <p class="text-sm text-gray-500" x-text="wp.product ? 'S/ ' + wp.product.price.toFixed(2) + ' por kg' : ''"></p>
+                    </div>
+                    <button type="button" @click="closeWeight()" class="px-2 text-gray-500" aria-label="Cerrar">✕</button>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                    <button type="button" @click="setField('weight')"
+                            :class="wp.field === 'weight' ? 'border-2 border-indigo-500' : 'border border-gray-300'" class="rounded-lg p-3 text-left">
+                        <span class="block text-xs text-gray-500">Peso (kg)</span>
+                        <span class="text-2xl font-bold" x-text="wp.weight || '0'"></span>
+                    </button>
+                    <button type="button" @click="setField('amount')"
+                            :class="wp.field === 'amount' ? 'border-2 border-indigo-500' : 'border border-gray-300'" class="rounded-lg p-3 text-left">
+                        <span class="block text-xs text-gray-500">Monto (S/)</span>
+                        <span class="text-2xl font-bold" x-text="wp.amount || '0.00'"></span>
+                    </button>
+                </div>
+                <p class="mt-2 text-xs text-gray-500">Escribe el peso o el monto: el otro se calcula solo. El total a cobrar sale del peso redondeado a gramos.</p>
+
+                <div x-show="showKeypad" class="mt-4 grid grid-cols-3 gap-2">
+                    <template x-for="k in ['7','8','9','4','5','6','1','2','3','0','.','00']" :key="k">
+                        <button type="button" @click="press(k)" x-text="k"
+                                class="h-14 rounded-lg border bg-gray-50 text-2xl font-semibold active:bg-gray-200"></button>
+                    </template>
+                    <button type="button" @click="back()" class="h-14 rounded-lg border bg-white text-sm" aria-label="Borrar un dígito">Borrar</button>
+                    <button type="button" @click="clearW()" class="h-14 rounded-lg border bg-white text-sm">Limpiar</button>
+                    <button type="button" @click="toggleKeypad()" class="h-14 rounded-lg border bg-white text-sm">Ocultar teclado</button>
+                </div>
+                <button type="button" x-show="!showKeypad" @click="toggleKeypad()" class="mt-3 text-sm text-indigo-600">Mostrar teclado en pantalla</button>
+
+                <div class="mt-4 flex items-center justify-between">
+                    <div class="text-lg font-bold">Total S/ <span x-text="wpTotal.toFixed(2)"></span></div>
+                    <div class="flex gap-2">
+                        <button type="button" @click="closeWeight()" class="rounded px-4 py-3 text-gray-600">Cancelar</button>
+                        <button type="button" @click="confirmWeight()" :disabled="wpWeight <= 0"
+                                class="rounded bg-indigo-600 px-6 py-3 font-semibold text-white disabled:opacity-50">Agregar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -106,11 +156,20 @@
                 customer: null, custQ: '', custResults: [],
                 payments: [{ method: 'cash', amount: '' }],
                 error: '', ok: '', busy: false,
+                wp: { open: false, product: null, field: 'weight', weight: '', amount: '', fresh: true },
+                showKeypad: true,
 
-                init() { this.search(); },
-                get total() { return Math.round(this.cart.reduce((s, l) => s + l.qty * l.price, 0) * 100) / 100; },
+                init() {
+                    try { this.showKeypad = localStorage.getItem('pos_keypad') !== '0'; } catch (e) {}
+                    this.search();
+                },
+                money(n) { return Math.round((n + Number.EPSILON) * 100) / 100; },
+                lineTotal(l) { return this.money((+l.qty || 0) * l.price); },
+                get total() { return this.money(this.cart.reduce((s, l) => s + this.lineTotal(l), 0)); },
                 get paid() { return this.payments.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0); },
                 get change() { return Math.round((this.paid - this.total) * 100) / 100; },
+                get wpWeight() { return Math.round((parseFloat(this.wp.weight) || 0) * 1000) / 1000; },
+                get wpTotal() { return this.wp.product ? this.money(this.wpWeight * this.wp.product.price) : 0; },
 
                 async search() {
                     const r = await fetch(`{{ route('pos.products') }}?q=${encodeURIComponent(this.q)}`, { headers: { Accept: 'application/json' } });
@@ -121,10 +180,85 @@
                     if (hit) { this.add(hit); this.q = ''; this.search(); }
                 },
                 add(p) {
+                    if (p.by_weight) { this.openWeight(p); return; } // producto por kilo: pide el peso
                     const line = this.cart.find(l => l.product_id === p.id);
-                    line ? line.qty++ : this.cart.push({ product_id: p.id, name: p.name, price: p.price, qty: 1 });
+                    line ? line.qty++ : this.cart.push({ product_id: p.id, name: p.name, price: p.price, qty: 1, by_weight: false });
                     this.$refs.search.focus();
                 },
+
+                // ---- Peso / monto de productos por kilo ----
+                openWeight(p) {
+                    if (document.activeElement) document.activeElement.blur();
+                    this.wp = { open: true, product: p, field: 'weight', weight: '', amount: '', fresh: true };
+                },
+                closeWeight() {
+                    this.wp.open = false;
+                    this.$nextTick(() => this.$refs.search.focus());
+                },
+                setField(f) { this.wp.field = f; this.wp.fresh = true; },
+                press(k) {
+                    const f = this.wp.field, maxDec = f === 'weight' ? 3 : 2;
+                    let v = this.wp.fresh ? '' : this.wp[f];
+                    this.wp.fresh = false;
+                    if (k === '.') {
+                        if (v.includes('.')) return;
+                        v = v === '' ? '0.' : v + '.';
+                    } else {
+                        if (v === '' && k === '00') v = '0';
+                        else if (v === '0') v = k === '00' ? '0' : k;
+                        else v += k;
+                        if (v.includes('.') && v.split('.')[1].length > maxDec) return;
+                        if (parseFloat(v) > 9999) return;
+                    }
+                    this.wp[f] = v;
+                    this.sync(f);
+                },
+                back() {
+                    const f = this.wp.field;
+                    this.wp[f] = this.wp.fresh ? '' : this.wp[f].slice(0, -1);
+                    this.wp.fresh = false;
+                    this.sync(f);
+                },
+                clearW() { this.wp.weight = ''; this.wp.amount = ''; this.wp.fresh = true; },
+                sync(from) {
+                    const price = this.wp.product.price;
+                    if (from === 'weight') {
+                        const w = parseFloat(this.wp.weight) || 0;
+                        this.wp.amount = w > 0 ? this.money(w * price).toFixed(2) : '';
+                    } else {
+                        const a = parseFloat(this.wp.amount) || 0;
+                        this.wp.weight = a > 0 ? (Math.round(a / price * 1000) / 1000).toFixed(3) : '';
+                    }
+                },
+                onKey(e) {
+                    if (!this.wp.open) return;
+                    const k = e.key;
+                    if (/^\d$/.test(k)) this.press(k);
+                    else if (k === '.' || k === ',') this.press('.');
+                    else if (k === 'Backspace') this.back();
+                    else if (k === 'Enter') this.confirmWeight();
+                    else if (k === 'Escape') this.closeWeight();
+                    else if (k === 'Tab') this.setField(this.wp.field === 'weight' ? 'amount' : 'weight');
+                    else return;
+                    e.preventDefault();
+                },
+                confirmWeight() {
+                    const w = this.wpWeight;
+                    if (w <= 0) return;
+                    const p = this.wp.product;
+                    const line = this.cart.find(l => l.product_id === p.id);
+                    if (line) {
+                        line.qty = Math.round(((+line.qty || 0) + w) * 1000) / 1000; // otra pesada del mismo producto
+                    } else {
+                        this.cart.push({ product_id: p.id, name: p.name, price: p.price, qty: w, by_weight: true });
+                    }
+                    this.closeWeight();
+                },
+                toggleKeypad() {
+                    this.showKeypad = !this.showKeypad;
+                    try { localStorage.setItem('pos_keypad', this.showKeypad ? '1' : '0'); } catch (e) {}
+                },
+
                 async searchCustomer() {
                     if (this.custQ.length < 2) { this.custResults = []; return; }
                     const r = await fetch(`{{ route('pos.customers') }}?q=${encodeURIComponent(this.custQ)}`, { headers: { Accept: 'application/json' } });
@@ -141,7 +275,7 @@
                             body: JSON.stringify({
                                 document_type: this.docType,
                                 customer_id: this.docType === 'ticket' ? null : (this.customer ? this.customer.id : null),
-                                items: this.cart.map(l => ({ product_id: l.product_id, quantity: l.qty })),
+                                items: this.cart.map(l => ({ product_id: l.product_id, quantity: Math.round((+l.qty || 0) * 1000) / 1000 })),
                                 payments: this.payments.filter(p => parseFloat(p.amount) > 0).map(p => ({ method: p.method, amount: parseFloat(p.amount) })),
                             }),
                         });

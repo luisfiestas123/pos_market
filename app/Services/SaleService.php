@@ -161,6 +161,14 @@ class SaleService
                 ?? throw new SaleException('Un producto del carrito ya no está disponible.');
 
             $qty = round((float) $row['quantity'], 3);
+
+            if ($qty <= 0) {
+                throw new SaleException("La cantidad de {$product->name} debe ser mayor que cero.");
+            }
+            if (! $product->allowsDecimalQuantity() && abs($qty - round($qty)) > 0.0001) {
+                throw new SaleException("{$product->name} se vende por unidad: la cantidad debe ser un número entero.");
+            }
+
             $unitPrice = (float) $product->sale_price; // el precio siempre sale de la BD
             $lineTotal = round($qty * $unitPrice, 2);
 

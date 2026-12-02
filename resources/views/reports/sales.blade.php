@@ -37,7 +37,8 @@
                 <div class="rounded bg-white p-4 shadow">
                     <h3 class="mb-2 font-semibold">Por medio de pago</h3>
                     <table class="w-full text-sm"><tbody>@foreach ($byPayment as $p)
-                        <tr class="border-t"><td class="py-1">{{ ['cash'=>'Efectivo','card'=>'Tarjeta','yape'=>'Yape','plin'=>'Plin','transfer'=>'Transferencia','other'=>'Otro'][$p->method] ?? $p->method }}</td><td class="text-right">S/ {{ number_format($p->total, 2) }}</td></tr>
+                      @php($m = $p->method instanceof \BackedEnum ? $p->method->value : $p->method)
+<tr class="border-t"><td class="py-1">{{ ['cash'=>'Efectivo','card'=>'Tarjeta','yape'=>'Yape','plin'=>'Plin','transfer'=>'Transferencia','other'=>'Otro'][$m] ?? $m }}</td><td class="text-right">S/ {{ number_format($p->total, 2) }}</td></tr>
                     @endforeach</tbody></table>
                 </div>
             </div>

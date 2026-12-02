@@ -30,8 +30,9 @@ class AssistantServiceTest extends TestCase
         $branch = Branch::create(['company_id' => $company->id, 'code' => '0000', 'name' => 'Principal']);
         $this->owner = User::create([
             'branch_id' => $branch->id, 'name' => 'Dueño', 'email' => 'dueno@test.com',
-            'password' => 'password', 'role' => 'admin',
+            'password' => 'password', 'role' => 'admin', 'is_active' => true,
         ]);
+        $this->owner->markEmailAsVerified(); // las rutas usan el middleware 'verified'
 
         config(['assistant.driver' => 'openai_compatible', 'assistant.base_url' => null, 'assistant.api_key' => null, 'assistant.model' => null]);
     }
@@ -166,9 +167,11 @@ class AssistantServiceTest extends TestCase
     {
         $cashier = User::create([
             'branch_id' => $this->owner->branch_id, 'name' => 'Cajero', 'email' => 'c@test.com',
-            'password' => 'password', 'role' => 'cashier',
+            'password' => 'password', 'role' => 'cashier', 'is_active' => true,
         ]);
+        $cashier->markEmailAsVerified();
 
+        // Activo y verificado: el 403 solo puede venir del rol
         $this->actingAs($cashier)->postJson(route('assistant.ask'), ['message' => 'hola'])->assertForbidden();
     }
 

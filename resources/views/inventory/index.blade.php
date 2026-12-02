@@ -17,10 +17,11 @@
             <thead class="bg-gray-50 text-left"><tr><th class="p-2">Código</th><th>Producto</th><th class="text-right">Stock</th><th class="text-right">Mínimo</th><th class="text-right">Valor</th><th></th></tr></thead>
             <tbody>
             @foreach ($products as $p)
+                @php($byWeight = $p->allowsDecimalQuantity())
                 <tr class="border-t {{ $p->is_low ? 'bg-red-50' : '' }}">
                     <td class="p-2">{{ $p->code }}</td><td>{{ $p->name }}</td>
-                    <td class="text-right font-semibold">{{ $p->current_stock + 0 }}</td>
-                    <td class="text-right">{{ $p->min_stock + 0 }}</td>
+                    <td class="text-right font-semibold">{{ $byWeight ? number_format($p->current_stock, 3).' kg' : $p->current_stock + 0 }}</td>
+                    <td class="text-right">{{ $byWeight ? number_format($p->min_stock, 3).' kg' : $p->min_stock + 0 }}</td>
                     <td class="text-right">{{ number_format($p->current_stock * $p->cost_price, 2) }}</td>
                     <td class="p-2 text-right"><a class="text-indigo-600" href="{{ route('inventory.kardex', $p) }}">Kardex</a></td>
                 </tr>

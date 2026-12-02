@@ -29,9 +29,20 @@ class AiSettingsTest extends TestCase
     }
 
     private function user(string $role): User
-    {
-        return User::create(['branch_id' => $this->branch->id, 'name' => ucfirst($role), 'email' => "$role@test.com", 'password' => 'password', 'role' => $role]);
-    }
+{
+    $user = User::create([
+        'branch_id' => $this->branch->id,
+        'name'      => ucfirst($role),
+        'email'     => "$role@test.com",
+        'password'  => 'password',
+        'role'      => $role,
+    ]);
+
+    // Las rutas exigen correo verificado (middleware 'verified') y usuario activo (EnsureUserHasRole)
+    $user->forceFill(['is_active' => true, 'email_verified_at' => now()])->save();
+
+    return $user;
+}
 
     private function payload(array $override = []): array
     {
@@ -42,13 +53,14 @@ class AiSettingsTest extends TestCase
         ], $override);
     }
 
-    public function test_only_admin_can_open_or_change_settings(): void
-    {
-        foreach (['manager', 'cashier'] as $role) {
-            $this->actingAs($this->user($role))->get(route('assistant.settings.edit'))->assertForbidden();
-            $this->actingAs($this->user($role))->put(route('assistant.settings.update'), $this->payload())->assertForbidden();
-        }
+   public function test_only_admin_can_open_or_change_settings(): void
+{
+    foreach (['manager', 'cashier'] as $role) {
+        $user = $this->user($role);
+        $this->actingAs($user)->get(route('assistant.settings.edit'))->assertForbidden();
+        $this->actingAs($user)->put(route('assistant.settings.update'), $this->payload())->assertForbidden();
     }
+}
 
     public function test_saves_settings_with_encrypted_token_that_is_never_displayed(): void
     {

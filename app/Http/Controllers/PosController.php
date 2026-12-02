@@ -41,6 +41,9 @@ class PosController extends Controller
                 'barcode' => $p->barcode,
                 'name' => $p->name,
                 'price' => (float) $p->sale_price,
+                'unit_code' => $p->unit_code,
+                'by_weight' => $p->allowsDecimalQuantity(), // se vende por peso (KGM)
+                'image' => $p->image_url,
                 'track_stock' => $p->track_stock,
                 'stock' => (float) ($p->stocks->first()->quantity ?? 0),
             ]);

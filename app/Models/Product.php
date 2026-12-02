@@ -11,8 +11,11 @@ class Product extends Model
 {
     use SoftDeletes;
 
+    /** Unidades SUNAT que admiten cantidades con decimales (peso). Agregar 'LTR' si algún día se vende por litro. */
+    public const DECIMAL_UNITS = ['KGM'];
+
     protected $fillable = [
-        'category_id', 'code', 'barcode', 'name', 'unit_code', 'igv_affectation',
+        'category_id', 'code', 'barcode', 'name', 'image_path', 'unit_code', 'igv_affectation',
         'cost_price', 'sale_price', 'min_stock', 'track_stock', 'is_active',
     ];
 
@@ -59,5 +62,17 @@ class Product extends Model
     public function stockIn(int $branchId): float
     {
         return (float) ($this->stocks()->where('branch_id', $branchId)->value('quantity') ?? 0);
+    }
+
+    /** URL pública de la imagen (null si no tiene). Usa asset() para respetar el dominio con el que se abre el sistema. */
+    public function getImageUrlAttribute(): ?string
+    {
+        return $this->image_path ? asset('storage/' . $this->image_path) : null;
+    }
+
+    /** ¿Se puede vender en cantidades con decimales (por ejemplo 0.350 kg)? */
+    public function allowsDecimalQuantity(): bool
+    {
+        return in_array($this->unit_code, self::DECIMAL_UNITS, true);
     }
 }

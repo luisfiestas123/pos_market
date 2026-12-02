@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProductRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\ProductImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -37,9 +38,16 @@ class ProductController extends Controller
         ]);
     }
 
-    public function store(ProductRequest $request): RedirectResponse
+    public function store(ProductRequest $request, ProductImageService $images): RedirectResponse
     {
-        Product::create($request->validated());
+        // 'image' y 'remove_image' no son columnas: no deben llegar al modelo
+        $data = $request->safe()->except(['image', 'remove_image']);
+
+        if ($request->hasFile('image')) {
+            $data['image_path'] = $images->store($request->file('image'), $data['barcode'] ?: $data['code']);
+        }
+
+        Product::create($data);
 
         return redirect()->route('products.index')->with('status', 'Producto creado.');
     }
@@ -52,16 +60,26 @@ class ProductController extends Controller
         ]);
     }
 
-    public function update(ProductRequest $request, Product $product): RedirectResponse
+    public function update(ProductRequest $request, Product $product, ProductImageService $images): RedirectResponse
     {
-        $product->update($request->validated());
+        $data = $request->safe()->except(['image', 'remove_image']);
+
+        if ($request->hasFile('image')) {
+            $images->delete($product->image_path);
+            $data['image_path'] = $images->store($request->file('image'), $data['barcode'] ?: $data['code']);
+        } elseif ($request->boolean('remove_image')) {
+            $images->delete($product->image_path);
+            $data['image_path'] = null;
+        }
+
+        $product->update($data);
 
         return redirect()->route('products.index')->with('status', 'Producto actualizado.');
     }
 
     public function destroy(Product $product): RedirectResponse
     {
-        $product->delete(); // soft delete: se conserva el historial de ventas
+        $product->delete(); // soft delete: se conserva el historial de ventas (y la imagen, por si se restaura)
 
         return redirect()->route('products.index')->with('status', 'Producto eliminado.');
     }

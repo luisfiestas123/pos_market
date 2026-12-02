@@ -20,7 +20,7 @@
     <td style="width:40%;">
         <div class="box">
             <div style="font-size:12px;">R.U.C. {{ $company->ruc }}</div>
-            <div style="font-size:12px; font-weight:bold; margin:4px 0;">{{ strtoupper($sale->document_type->label()) }}</div>
+            <div style="font-size:12px; font-weight:bold; margin:4px 0;">{{ mb_strtoupper($sale->document_type->label()) }}</div>
             <div style="font-size:12px;">{{ $sale->full_number }}</div>
         </div>
     </td>
@@ -38,7 +38,7 @@
     <thead><tr><th style="width:8%">Cant.</th><th style="width:8%">Unid.</th><th>Descripción</th><th class="r" style="width:14%">P. unit.</th><th class="r" style="width:14%">Importe</th></tr></thead>
     <tbody>
     @foreach ($sale->items as $i)
-        <tr><td>{{ $i->quantity + 0 }}</td><td>{{ $i->unit_code }}</td><td>{{ $i->description }}</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
+        <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3) : $i->quantity + 0 }}</td><td>{{ $i->unit_code }}</td><td>{{ $i->description }}</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
     @endforeach
     </tbody>
 </table>

@@ -76,6 +76,19 @@ class SaleServiceTest extends TestCase
         return $p->fresh()->stockIn($this->user->branch_id);
     }
 
+    /** Producto que se vende por kilo (KGM), gravado con IGV, con el stock indicado en kg. */
+    private function weightProduct(float $stockKg, float $pricePerKg = 4.00): Product
+    {
+        $product = Product::create([
+            'code' => 'KG1', 'name' => 'Papa', 'unit_code' => 'KGM',
+            'sale_price' => $pricePerKg, 'cost_price' => 2.00, 'igv_affectation' => '10',
+        ]);
+
+        app(InventoryService::class)->increase($product, $this->user->branch_id, $stockKg, 'purchase', $this->user->id);
+
+        return $product;
+    }
+
     public function test_ticket_calculates_igv_and_decrements_stock(): void
     {
         $sale = $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 2]], [['method' => 'cash', 'amount' => 23.60]]);
@@ -199,5 +212,78 @@ class SaleServiceTest extends TestCase
 
         $this->expectException(SaleException::class);
         app(SaleService::class)->void($sale->fresh(), $this->user, 'Prueba');
+    }
+
+    // ---- Venta por peso (kilogramos) ----
+
+    public function test_weight_sale_keeps_decimals_and_decrements_exact_stock(): void
+    {
+        $papa = $this->weightProduct(10.000, 4.00);
+
+        // 0.350 kg a S/ 4.00 el kilo = S/ 1.40 (base 1.19 + IGV 0.21)
+        $sale = $this->sale('ticket', [['product_id' => $papa->id, 'quantity' => 0.350]], [['method' => 'cash', 'amount' => 5]]);
+
+        $item = $sale->items->first();
+        $this->assertSame('KGM', $item->unit_code);
+        $this->assertEquals(0.350, $item->quantity);
+        $this->assertEquals(1.40, $sale->total);
+        $this->assertEquals(1.19, $sale->taxable_amount);
+        $this->assertEquals(0.21, $sale->igv_amount);
+        $this->assertEquals(3.60, $sale->change_amount);
+        $this->assertEquals(9.650, $this->stockOf($papa));
+    }
+
+    public function test_fractional_quantity_is_rejected_for_unit_products(): void
+    {
+        try {
+            $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 1.5]], [['method' => 'cash', 'amount' => 20]]);
+            $this->fail('Un producto por unidad no debe aceptar decimales.');
+        } catch (SaleException $e) {
+            $this->assertStringContainsString('número entero', $e->getMessage());
+            $this->assertSame(0, Sale::count());
+            $this->assertEquals(10.0, $this->stockOf($this->taxed));
+        }
+    }
+
+    public function test_zero_or_negative_quantity_is_rejected(): void
+    {
+        $papa = $this->weightProduct(10.000);
+
+        foreach ([0, -1, -0.350] as $quantity) {
+            try {
+                $this->sale('ticket', [['product_id' => $papa->id, 'quantity' => $quantity]], [['method' => 'cash', 'amount' => 10]]);
+                $this->fail("La cantidad {$quantity} debió rechazarse.");
+            } catch (SaleException) {
+                $this->assertSame(0, Sale::count());
+            }
+        }
+
+        $this->assertEquals(10.000, $this->stockOf($papa));
+    }
+
+    public function test_weight_sale_with_insufficient_stock_rolls_back(): void
+    {
+        $papa = $this->weightProduct(1.000, 4.00);
+
+        try {
+            $this->sale('ticket', [['product_id' => $papa->id, 'quantity' => 1.500]], [['method' => 'cash', 'amount' => 6]]);
+            $this->fail('Debió fallar por stock insuficiente.');
+        } catch (InsufficientStockException) {
+            $this->assertSame(0, Sale::count());
+            $this->assertEquals(1.000, $this->stockOf($papa));
+        }
+    }
+
+    public function test_voiding_a_weight_sale_restores_exact_stock(): void
+    {
+        $papa = $this->weightProduct(10.000, 4.00);
+
+        $sale = $this->sale('ticket', [['product_id' => $papa->id, 'quantity' => 0.357]], [['method' => 'cash', 'amount' => 2]]);
+        $this->assertEquals(9.643, $this->stockOf($papa));
+
+        app(SaleService::class)->void($sale->fresh(), $this->user, 'Error de digitación');
+
+        $this->assertEquals(10.000, $this->stockOf($papa));
+        $this->assertSame('voided', $sale->fresh()->status);
     }
 }

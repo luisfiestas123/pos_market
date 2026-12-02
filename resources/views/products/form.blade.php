@@ -2,7 +2,7 @@
     <x-slot name="header"><h2 class="text-xl font-semibold">{{ $product->exists ? 'Editar' : 'Nuevo' }} producto</h2></x-slot>
     <div class="mx-auto max-w-3xl p-4">
         @include('partials.flash')
-        <form method="POST" class="grid grid-cols-1 gap-4 rounded bg-white p-6 shadow sm:grid-cols-2"
+        <form method="POST" enctype="multipart/form-data" class="grid grid-cols-1 gap-4 rounded bg-white p-6 shadow sm:grid-cols-2"
               action="{{ $product->exists ? route('products.update', $product) : route('products.store') }}">
             @csrf @if ($product->exists) @method('PUT') @endif
             <label>Código<input name="code" value="{{ old('code', $product->code) }}" class="mt-1 w-full rounded border-gray-300" required></label>
@@ -33,6 +33,27 @@
             <label>Stock mínimo<input type="number" step="0.001" min="0" name="min_stock" value="{{ old('min_stock', $product->min_stock ?? 0) }}" class="mt-1 w-full rounded border-gray-300"></label>
             <label class="flex items-center gap-2"><input type="checkbox" name="track_stock" value="1" @checked(old('track_stock', $product->track_stock))> Controlar stock</label>
             <label class="flex items-center gap-2"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $product->is_active))> Activo</label>
+
+            {{-- Imagen del producto --}}
+            <div class="sm:col-span-2" x-data="{ preview: @js($product->image_url), removing: false }">
+                <span class="block">Imagen del producto</span>
+                <div class="mt-1 flex items-center gap-4">
+                    <div class="flex h-24 w-24 flex-none items-center justify-center overflow-hidden rounded border bg-gray-50">
+                        <img x-show="preview && !removing" :src="preview" alt="Vista previa" class="h-full w-full object-contain">
+                        <span x-show="!preview || removing" class="text-xs text-gray-400">Sin imagen</span>
+                    </div>
+                    <div class="space-y-2 text-sm">
+                        <input type="file" name="image" accept="image/*"
+                               @change="if ($event.target.files[0]) { preview = URL.createObjectURL($event.target.files[0]); removing = false }">
+                        @if ($product->image_path)
+                            <label class="flex items-center gap-2"><input type="checkbox" name="remove_image" value="1" x-model="removing"> Quitar imagen actual</label>
+                        @endif
+                        <p class="text-xs text-gray-500">JPG, PNG o WebP, hasta 4 MB. Se reduce automáticamente.</p>
+                        @error('image')<p class="text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+            </div>
+
             <div class="flex gap-2 sm:col-span-2">
                 <button class="rounded bg-indigo-600 px-4 py-2 text-white">Guardar</button>
                 <a href="{{ route('products.index') }}" class="px-4 py-2 text-gray-600">Cancelar</a>

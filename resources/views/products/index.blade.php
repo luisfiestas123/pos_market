@@ -24,7 +24,16 @@
                     @php($stock = (float) ($p->stocks->first()->quantity ?? 0))
                     <tr class="border-t">
                         <td class="p-2">{{ $p->code }}</td>
-                        <td>{{ $p->name }} @unless($p->is_active)<span class="text-xs text-red-500">(inactivo)</span>@endunless</td>
+                        <td>
+                            <div class="flex items-center gap-3 py-1">
+                                @if ($p->image_url)
+                                    <img src="{{ $p->image_url }}" alt="" loading="lazy" class="h-10 w-10 flex-none rounded border bg-white object-contain">
+                                @else
+                                    <div class="flex h-10 w-10 flex-none items-center justify-center rounded bg-gray-100 text-sm font-semibold text-gray-400">{{ mb_strtoupper(mb_substr($p->name, 0, 1)) }}</div>
+                                @endif
+                                <span>{{ $p->name }} @unless($p->is_active)<span class="text-xs text-red-500">(inactivo)</span>@endunless</span>
+                            </div>
+                        </td>
                         <td>{{ $p->category?->name }}</td>
                         <td class="text-right">{{ number_format($p->cost_price, 2) }}</td>
                         <td class="text-right">{{ number_format($p->sale_price, 2) }}</td>
