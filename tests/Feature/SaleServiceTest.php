@@ -243,6 +243,98 @@ class SaleServiceTest extends TestCase
         }
     }
 
+    // ---- Caja: anulaciones y cierres ----
+
+    /** Vende en efectivo S/ 35.40 y cierra la caja cuadrada. */
+    private function soldInClosedCash(): Sale
+    {
+        $sale = $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 3]], [['method' => 'cash', 'amount' => 40]]);
+        $cash = app(CashService::class);
+        $cash->close($cash->currentFor($this->user), 135.40);
+
+        return $sale->fresh();
+    }
+
+    public function test_voiding_a_cash_sale_of_the_open_session_does_not_add_an_expense(): void
+    {
+        $cash = app(CashService::class);
+        $sale = $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 3]], [['method' => 'cash', 'amount' => 40]]);
+        app(SaleService::class)->void($sale->fresh(), $this->user, 'Prueba');
+
+        $summary = $cash->summary($cash->currentFor($this->user));
+        $this->assertEquals(0, $summary['expense']);
+        $this->assertEquals(100.0, $summary['expected']);
+    }
+
+    public function test_voiding_a_cash_sale_of_a_closed_session_is_an_expense_of_the_open_one(): void
+    {
+        $sale = $this->soldInClosedCash();
+        $cash = app(CashService::class);
+        $today = $cash->open($this->user, 100);
+
+        app(SaleService::class)->void($sale, $this->user, 'Prueba');
+
+        $this->assertEquals(64.60, $cash->summary($today)['expected']);   // 100 − 35.40 (sin contar el vuelto)
+        $this->assertStringContainsString($sale->full_number, $today->movements()->first()->concept);
+        $this->assertEquals(135.40, $sale->cashSession->expected_amount); // el cierre anterior no cambia
+        $this->assertEquals(0, $sale->cashSession->difference);
+        $user = $this->user->fresh();
+        $user->markEmailAsVerified();
+        $this->actingAs($user)->get(route('cash.index'))->assertOk()->assertSee('Devolución por anulación');
+    }
+
+    public function test_cash_refund_without_an_open_session(): void
+    {
+        $sale = $this->soldInClosedCash();
+
+        try {
+            app(SaleService::class)->void($sale, $this->user, 'Prueba');
+            $this->fail('Se esperaba que pidiera abrir la caja.');
+        } catch (SaleException) {
+            $this->assertSame('completed', $sale->fresh()->status);
+            $this->assertEquals(7.0, $this->stockOf($this->taxed));
+        }
+
+        // Una baja o nota que SUNAT ya aceptó se aplica igual y queda indicado
+        app(SaleService::class)->applyVoid($sale, $this->user->id, 'Nota de crédito');
+        $this->assertSame('voided', $sale->fresh()->status);
+        $this->assertStringContainsString('sin caja abierta', $sale->fresh()->void_reason);
+    }
+
+    public function test_voiding_a_card_sale_does_not_need_an_open_session(): void
+    {
+        $sale = $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 1]], [['method' => 'card', 'amount' => 11.80]]);
+        $cash = app(CashService::class);
+        $cash->close($cash->currentFor($this->user), 100);
+
+        app(SaleService::class)->void($sale->fresh(), $this->user, 'Prueba');
+
+        $this->assertSame('voided', $sale->fresh()->status);
+        $this->assertSame(0, \App\Models\CashMovement::count());
+    }
+
+    public function test_closing_twice_keeps_the_first_count(): void
+    {
+        $cash = app(CashService::class);
+        $first = $cash->currentFor($this->user);
+        $second = $cash->currentFor($this->user); // otra pestaña, con datos antiguos
+
+        $cash->close($first, 100);
+        try {
+            $cash->close($second, 50);
+            $this->fail('Se esperaba que el segundo cierre fuera rechazado.');
+        } catch (SaleException) {
+            $this->assertEquals(100, $second->fresh()->closing_amount);
+        }
+
+        try {
+            $cash->addMovement($second, 'income', 10, 'Tarde');
+            $this->fail('Se esperaba que el movimiento fuera rechazado.');
+        } catch (SaleException) {
+            $this->assertSame(0, $second->movements()->count());
+        }
+    }
+
     // ---- Venta por peso (kilogramos) ----
 
     public function test_weight_sale_keeps_decimals_and_decrements_exact_stock(): void

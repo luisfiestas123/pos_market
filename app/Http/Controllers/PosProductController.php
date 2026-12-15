@@ -39,7 +39,8 @@ class PosProductController extends Controller
     /**
      * Crea un producto nuevo o completa uno importado (precio, unidad, IGV) y lo deja activo.
      * Solo admin y encargado (lo controla el middleware de la ruta).
-     * Se guarda SIN control de stock: se puede vender de inmediato y el encargado carga el inventario después.
+     * Los productos nuevos se guardan SIN control de stock: se pueden vender de inmediato y el encargado carga el
+     * inventario después. Un producto que ya tiene movimientos conserva su control de stock.
      */
     public function quickSave(Request $request): JsonResponse
     {
@@ -69,6 +70,9 @@ class PosProductController extends Controller
             }
             // Si no se indicó costo, se conserva el que ya tenía
             $attributes['cost_price'] = $data['cost_price'] ?? $product->cost_price ?? 0;
+            if ($product->movements()->exists()) {
+                unset($attributes['track_stock']);
+            }
             $product->update($attributes);
         } else {
             $exists = Product::withTrashed()

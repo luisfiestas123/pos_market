@@ -47,21 +47,26 @@ class CashSessionController extends Controller
 
     public function movement(CashMovementRequest $request): RedirectResponse
     {
-        $session = $this->cash->currentFor($request->user());
-        abort_unless($session, 404);
-
         $d = $request->validated();
-        $this->cash->addMovement($session, $d['type'], (float) $d['amount'], $d['concept']);
+
+        try {
+            $session = $this->cash->currentFor($request->user()) ?? throw new SaleException('No tienes una caja abierta.');
+            $this->cash->addMovement($session, $d['type'], (float) $d['amount'], $d['concept']);
+        } catch (SaleException $e) {
+            return redirect()->route('cash.index')->withErrors($e->getMessage());
+        }
 
         return back()->with('status', 'Movimiento registrado.');
     }
 
     public function close(CloseCashRequest $request): RedirectResponse
     {
-        $session = $this->cash->currentFor($request->user());
-        abort_unless($session, 404);
-
-        $closed = $this->cash->close($session, (float) $request->validated('closing_amount'), $request->validated('notes'));
+        try {
+            $session = $this->cash->currentFor($request->user()) ?? throw new SaleException('La caja ya está cerrada.');
+            $closed = $this->cash->close($session, (float) $request->validated('closing_amount'), $request->validated('notes'));
+        } catch (SaleException $e) {
+            return redirect()->route('cash.index')->withErrors($e->getMessage());
+        }
 
         $diff = (float) $closed->difference;
         $msg = $diff == 0.0 ? 'Caja cerrada sin diferencias.' : sprintf('Caja cerrada con %s de S/ %.2f.', $diff > 0 ? 'sobrante' : 'faltante', abs($diff));

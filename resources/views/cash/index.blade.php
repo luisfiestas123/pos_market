@@ -26,6 +26,17 @@
                     <dt class="font-semibold">Efectivo esperado</dt><dd class="text-right font-semibold">S/ {{ number_format($summary['expected'], 2) }}</dd>
                     <dt>Ventas emitidas</dt><dd class="text-right">{{ $summary['sales_count'] }}</dd>
                 </dl>
+                @if ($current->movements->isNotEmpty())
+                    <div class="mt-3 border-t pt-2 text-sm">
+                        <p class="mb-1 font-semibold">Ingresos y egresos</p>
+                        @foreach ($current->movements->sortByDesc('id') as $m)
+                            <div class="flex justify-between gap-3 text-gray-600">
+                                <span>{{ $m->created_at->format('d/m H:i') }} · {{ $m->concept }}</span>
+                                <span class="flex-none">{{ $m->type === 'expense' ? '−' : '+' }} S/ {{ number_format($m->amount, 2) }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
                 <a href="{{ route('pos.index') }}" class="mt-4 inline-block rounded bg-green-600 px-4 py-2 text-white">Ir al POS</a>
             </div>
 

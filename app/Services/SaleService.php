@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class SaleService
 {
@@ -30,7 +31,7 @@ class SaleService
     public function create(array $data, User $user): Sale
     {
         $sale = DB::transaction(function () use ($data, $user) {
-            $session = $this->cash->currentFor($user)
+            $session = $this->cash->lockCurrentFor($user)
                 ?? throw new SaleException('Debes abrir la caja antes de vender.');
 
             $type = DocumentType::from($data['document_type']);
@@ -130,18 +131,30 @@ class SaleService
                 throw new SaleException('El envío a SUNAT terminó con error y SUNAT pudo haber recibido el comprobante. Reenvíalo o verifica su estado en SUNAT antes de anular.');
             }
 
-            return $this->applyVoid($sale, $user->id, $reason);
+            return $this->applyVoid($sale, $user->id, $reason, requireOpenCash: true);
         });
     }
 
-    /** Devuelve el stock y marca la venta como anulada (sin validaciones SUNAT). */
-    public function applyVoid(Sale $sale, ?int $userId, string $reason): Sale
+    /**
+     * Devuelve el stock, anota la salida de efectivo y marca la venta como anulada (sin validaciones SUNAT).
+     * Con $requireOpenCash se rechaza si no hay caja donde anotar la devolución. Las bajas y notas que SUNAT
+     * ya aceptó no se pueden rechazar: se anulan igual y el motivo lo deja indicado.
+     */
+    public function applyVoid(Sale $sale, ?int $userId, string $reason, bool $requireOpenCash = false): Sale
     {
-        return DB::transaction(function () use ($sale, $userId, $reason) {
+        return DB::transaction(function () use ($sale, $userId, $reason, $requireOpenCash) {
             // Idempotente: baja y nota de crédito no pueden devolver el stock dos veces
             $sale = Sale::whereKey($sale->getKey())->lockForUpdate()->firstOrFail();
             if ($sale->status === 'voided') {
                 return $sale;
+            }
+
+            // Antes que el stock, en el mismo orden que al vender (evita bloqueos cruzados)
+            if (! $this->cash->registerVoidRefund($sale, $userId)) {
+                if ($requireOpenCash) {
+                    throw new SaleException('Esta venta se cobró en efectivo en una caja que ya se cerró. Abre tu caja para registrar la devolución y vuelve a anularla.');
+                }
+                $reason = Str::limit($reason, 200, '…').' [Efectivo devuelto sin caja abierta]';
             }
 
             foreach ($sale->items()->with('product')->get() as $item) {

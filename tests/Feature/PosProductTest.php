@@ -145,6 +145,26 @@ class PosProductTest extends TestCase
         $this->assertSame(1, Product::count()); // se completó, no se duplicó
     }
 
+    public function test_quick_save_keeps_stock_control_of_products_with_movements(): void
+    {
+        $manager = $this->user('manager');
+        $product = Product::create([
+            'code' => '7750243055703', 'barcode' => '7750243055703', 'name' => 'Aceite vegetal',
+            'sale_price' => 8, 'cost_price' => 5.50, 'is_active' => true,
+        ]);
+        app(\App\Services\InventoryService::class)->increase($product, $this->branch->id, 12, 'purchase', $manager->id);
+        $product->update(['is_active' => false]);
+
+        $this->actingAs($manager)
+            ->postJson(route('pos.products.quick-save'), $this->payload(['id' => $product->id, 'barcode' => '7750243055703', 'sale_price' => 9]))
+            ->assertOk();
+
+        $product->refresh();
+        $this->assertTrue($product->is_active);
+        $this->assertTrue($product->track_stock);
+        $this->assertEquals(12.0, $product->stockIn($this->branch->id));
+    }
+
     public function test_new_product_with_an_existing_barcode_is_rejected(): void
     {
         $this->importedProduct();
