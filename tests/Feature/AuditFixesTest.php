@@ -145,4 +145,48 @@ class AuditFixesTest extends TestCase
             $this->assertEquals(5.0, $this->product->stockIn($this->branch->id));
         }
     }
+
+    public function test_confusing_series_are_refused(): void
+    {
+        $admin = $this->user('admin');
+        $create = fn (string $type, string $series) => $this->actingAs($admin)
+            ->post(route('series.store'), ['document_type' => $type, 'series' => $series]);
+
+        $create('factura', 'FC01')->assertSessionHasErrors('series');
+        $create('boleta', 'BC01')->assertSessionHasErrors('series');
+        $create('nota_credito', 'BCO1')->assertSessionHasErrors('series'); // letra O
+
+        $create('factura', 'F002')->assertSessionHasNoErrors();
+        $create('nota_credito', 'BC01')->assertSessionHasNoErrors();
+    }
+
+    public function test_only_admin_or_user_with_history_cannot_delete_their_account(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin)->delete(route('profile.destroy'), ['password' => 'password'])
+            ->assertSessionHasErrorsIn('userDeletion', 'password');
+        $this->assertNotNull($admin->fresh());
+
+        $cashier = $this->user('cashier');
+        app(CashService::class)->open($cashier, 0);
+        $this->actingAs($cashier)->delete(route('profile.destroy'), ['password' => 'password'])
+            ->assertSessionHasErrorsIn('userDeletion', 'password');
+        $this->assertNotNull($cashier->fresh());
+    }
+
+    public function test_product_without_price_cannot_be_sold_or_activated(): void
+    {
+        $admin = $this->user('admin');
+        app(CashService::class)->open($admin, 0);
+        $this->product->update(['sale_price' => 0, 'track_stock' => false]);
+
+        $this->actingAs($admin)->postJson(route('sales.store'), [
+            'document_type' => 'boleta', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 1]],
+        ])->assertStatus(422);
+
+        $data = ['code' => 'P2', 'name' => 'Nuevo', 'unit_code' => 'NIU', 'igv_affectation' => '10', 'cost_price' => 0, 'sale_price' => 0];
+        $this->actingAs($admin)->post(route('products.store'), $data + ['is_active' => 1])->assertSessionHasErrors('sale_price');
+        $this->actingAs($admin)->post(route('products.store'), $data)->assertSessionHasNoErrors();
+    }
 }

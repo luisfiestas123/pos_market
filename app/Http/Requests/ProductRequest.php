@@ -24,7 +24,8 @@ class ProductRequest extends FormRequest
             'unit_code' => ['required', 'string', 'max:4'],
             'igv_affectation' => ['required', Rule::in(['10', '20', '30'])],
             'cost_price' => ['required', 'numeric', 'min:0'],
-            'sale_price' => ['required', 'numeric', 'min:0'],
+            // Un producto importado puede quedar en 0 mientras esté inactivo
+            'sale_price' => ['required', 'numeric', $this->boolean('is_active') ? 'min:0.01' : 'min:0'],
             'min_stock' => ['nullable', 'numeric', 'min:0'],
             'track_stock' => ['boolean'],
             'is_active' => ['boolean'],
@@ -36,6 +37,7 @@ class ProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sale_price.min' => 'Un producto activo debe tener un precio de venta mayor que cero.',
             'image.image' => 'El archivo debe ser una imagen.',
             'image.mimes' => 'Solo se permiten imágenes JPG, PNG o WebP.',
             'image.max' => 'La imagen no puede superar los 4 MB.',

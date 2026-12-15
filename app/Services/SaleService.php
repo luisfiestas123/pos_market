@@ -195,6 +195,9 @@ class SaleService
             }
 
             $unitPrice = (float) $product->sale_price;
+            if ($unitPrice <= 0) {
+                throw new SaleException("{$product->name} no tiene precio de venta: corrígelo antes de venderlo.");
+            }
             $rows[] = ['product' => $product, 'qty' => $qty, 'unit_price' => $unitPrice, 'gross' => round($qty * $unitPrice, 2)];
         }
 
