@@ -13,6 +13,9 @@ return [
     // Muestra «Entrada de producción» (negocios que fabrican lo que venden)
     'production_enabled' => env('PRODUCTION_ENABLED', false),
 
+    // Colores por modelo y motos compatibles. Si no se indica, se activa junto con la producción
+    'parts_catalog' => env('PARTS_CATALOG', env('PRODUCTION_ENABLED', false)),
+
     // true = la cola (envíos a SUNAT) la procesa el programador de tareas, sin un proceso aparte
     'queue_via_scheduler' => env('QUEUE_VIA_SCHEDULER', false),
 

@@ -21,11 +21,15 @@
         <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_26rem]">
             {{-- Productos --}}
             <section class="min-w-0">
-                <div class="relative mb-3">
+                <div class="mb-3 flex gap-2">
+                <div class="relative min-w-0 flex-1">
                     <svg class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                     <input x-ref="search" x-model="q" @input.debounce.250ms="search()" @keydown.enter.prevent="enter()"
                            placeholder="Escanea el código o busca por nombre…" autofocus
                            class="w-full rounded-xl border-stone-300 py-3 pl-11 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 md:text-lg">
+                </div>
+                <button type="button" x-show="window.CameraScanner && CameraScanner.visible()" @click="scanWithCamera()" title="Leer código con la cámara" aria-label="Leer código con la cámara"
+                        class="flex w-14 flex-none items-center justify-center rounded-xl border border-stone-300 bg-white text-ink shadow-sm"><svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 8v8M11 8v8M13.5 8v8M16 8v8"/></svg></button>
                 </div>
 
                 {{-- Categorías --}}
@@ -51,6 +55,7 @@
                             </div>
                             <div class="p-3">
                                 <div class="h-10 overflow-hidden text-sm font-medium leading-5" x-text="p.name"></div>
+                                <div x-show="p.fits" class="truncate text-xs text-gray-500" x-text="p.fits" :title="p.fits"></div>
                                 <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-sm">
                                     <span class="font-bold text-ink" x-text="'S/ ' + autoPrice(p.price, p.wholesale).toFixed(2) + (p.by_weight ? ' / kg' : '')"></span>
                                     <span class="text-xs" :class="p.track_stock && p.stock <= 0 ? 'font-semibold text-red-600' : 'text-gray-500'" x-text="p.track_stock ? 'Stock ' + p.stock + (p.by_weight ? ' kg' : '') : ''"></span>
@@ -349,6 +354,7 @@
         </div>
     </div>
 
+    @include('partials.camera-scanner')
     <script>
         function pos() {
             return {
@@ -534,6 +540,18 @@
                     const low = code.toLowerCase();
                     const hit = this.results.find(p => p.barcode === code || p.code.toLowerCase() === low) || (this.results.length === 1 ? this.results[0] : null);
                     if (hit) { this.add(hit); this.q = ''; this.search(); }
+                },
+                scanWithCamera() {
+                    CameraScanner.open(async code => {
+                        const units = () => this.cart.reduce((s, l) => s + (+l.qty || 0), 0);
+                        const before = units();
+                        this.error = '';
+                        if (/^\d{8,14}$/.test(code)) await this.scan(code);
+                        else { this.q = code; await this.enter(); if (this.q === code) { this.q = ''; this.search(); } }
+                        if (this.qp.open || this.wp.open) return false; // hay que completar datos: se cierra la cámara
+                        if (units() > before) return `Agregado · ${Math.round(units() * 1000) / 1000} en el carrito · S/ ${this.total.toFixed(2)}`;
+                        return this.error || `No se encontró ${code}`;
+                    });
                 },
                 async scan(code) {
                     this.error = ''; this.ok = '';

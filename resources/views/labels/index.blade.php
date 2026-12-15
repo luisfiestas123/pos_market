@@ -163,7 +163,7 @@
     <script>
         function labels() {
             return {
-                q: '', results: [], items: [], busy: false, error: '', ok: '',
+                q: '', results: [], items: @js($items), busy: false, error: '', ok: '',
                 rollPreset: '50x30', sheetPreset: '3x8',
                 opt: {
                     media: 'thermal', paper_width: 80, w: 72, h: 50, cols: 1, rows: 1, gap_x: 0, gap_y: 0, margin_x: 0, margin_y: 0,

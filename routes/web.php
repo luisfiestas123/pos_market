@@ -73,6 +73,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('products/next-barcode', [BarcodeController::class, 'next'])
     ->name('products.next-barcode')
     ->middleware('throttle:60,1');
+        // Un modelo con varios colores de una sola vez (solo si PARTS_CATALOG o PRODUCTION_ENABLED están en true)
+        Route::get('products/model', [\App\Http\Controllers\ProductModelController::class, 'create'])->name('products.model.create');
+        Route::post('products/model', [\App\Http\Controllers\ProductModelController::class, 'store'])->name('products.model.store');
+        Route::post('products/barcodes/missing', [\App\Http\Controllers\ProductModelController::class, 'missingBarcodes'])->name('products.barcodes.missing')->middleware('throttle:10,1');
         Route::resource('products', ProductController::class)->except('show');
         // Registro rápido desde la caja: crea o completa un producto (precio, unidad, IGV)
         Route::post('pos/products/quick-save', [PosProductController::class, 'quickSave'])

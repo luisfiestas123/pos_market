@@ -7,6 +7,8 @@ use Illuminate\Validation\Rule;
 
 class ProductRequest extends FormRequest
 {
+    use Concerns\ValidatesFitments;
+
     public function authorize(): bool
     {
         return true; // el acceso se controla con el middleware de rol
@@ -32,7 +34,9 @@ class ProductRequest extends FormRequest
             'is_active' => ['boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'remove_image' => ['boolean'],
-        ];
+            'color' => ['nullable', 'string', 'max:40'],
+            'apply_to_colors' => ['boolean'],
+        ] + ($this->has('fitments_present') ? $this->fitmentRules() : []);
     }
 
     public function messages(): array
@@ -45,7 +49,7 @@ class ProductRequest extends FormRequest
             'image.mimes' => 'Solo se permiten imágenes JPG, PNG o WebP.',
             'image.max' => 'La imagen no puede superar los 4 MB.',
             'image.uploaded' => 'No se pudo subir la imagen. Prueba con una que pese menos de 4 MB.',
-        ];
+        ] + $this->fitmentMessages();
     }
 
     protected function prepareForValidation(): void
@@ -55,6 +59,7 @@ class ProductRequest extends FormRequest
             'is_active' => $this->boolean('is_active'),
             'remove_image' => $this->boolean('remove_image'),
             'min_stock' => $this->input('min_stock') ?: 0,
-        ]);
+            'apply_to_colors' => $this->boolean('apply_to_colors'),
+        ] + ($this->has('fitments_present') ? ['fitments' => $this->cleanFitments()] : []));
     }
 }

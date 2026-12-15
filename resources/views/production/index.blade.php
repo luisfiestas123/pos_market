@@ -2,6 +2,7 @@
     <x-slot name="header"><h2 class="text-xl font-semibold">Entrada de producción</h2></x-slot>
     <div class="mx-auto max-w-2xl space-y-4 p-4">
         @include('partials.flash')
+        @include('partials.print-labels')
 
         <form method="POST" action="{{ route('production.store') }}" class="space-y-4 rounded-xl bg-white p-4 shadow sm:p-6"
               x-data="productionForm(@js($rows), @js(route('labels.search')))" @submit="submit($event)">
@@ -11,8 +12,12 @@
 
             <div class="relative" @click.outside="results = []">
                 <label for="prod-q" class="text-sm font-medium">Agregar producto</label>
+                <div class="mt-1 flex gap-2">
                 <input id="prod-q" x-ref="q" x-model="q" @input.debounce.250ms="search()" @keydown.enter.prevent="enter()" @keydown.escape="results = []"
-                       type="text" autocomplete="off" placeholder="Ej.: carenado bross rojo" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base">
+                       type="text" autocomplete="off" placeholder="Ej.: carenado bross rojo" class="min-w-0 flex-1 rounded-lg border-gray-300 py-3 text-base">
+                <button type="button" x-show="window.CameraScanner && CameraScanner.visible()" @click="scanWithCamera()" title="Leer código con la cámara" aria-label="Leer código con la cámara"
+                        class="flex w-14 flex-none items-center justify-center rounded-lg border border-gray-300 bg-white"><svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 8v8M11 8v8M13.5 8v8M16 8v8"/></svg></button>
+                </div>
                 <ul x-show="results.length" x-cloak class="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
                     <template x-for="p in results" :key="p.id">
                         <li><button type="button" @click="add(p)" class="block w-full px-3 py-3 text-left hover:bg-gray-100">
@@ -68,6 +73,7 @@
         </div>
     </div>
 
+    @include('partials.camera-scanner')
     <script>
         function productionForm(rows, url) {
             return {
@@ -94,6 +100,18 @@
                     if (!term || !await this.search()) return;
                     const hit = this.results.find(p => p.barcode === term || p.code.toLowerCase() === term) || (this.results.length === 1 ? this.results[0] : null);
                     if (hit) this.add(hit);
+                },
+                scanWithCamera() {
+                    CameraScanner.open(async code => {
+                        try {
+                            const r = await fetch(url + '?q=' + encodeURIComponent(code), { headers: { Accept: 'application/json' } });
+                            if (!r.ok) throw new Error();
+                            const hit = (await r.json()).find(p => p.barcode === code || p.code.toLowerCase() === code.toLowerCase());
+                            if (!hit) return `No se encontró ${code}`;
+                            this.add(hit);
+                            return `${hit.name}: ${this.rows.find(x => x.id === hit.id).qty}`;
+                        } catch (e) { return 'No se pudo buscar. Intenta de nuevo.'; }
+                    });
                 },
                 add(p) {
                     const row = this.rows.find(r => r.id === p.id);

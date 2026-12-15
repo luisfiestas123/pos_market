@@ -2,6 +2,14 @@
     <x-slot name="header"><h2 class="text-xl font-semibold">Productos</h2></x-slot>
     <div class="mx-auto max-w-7xl p-4">
         @include('partials.flash')
+        @include('partials.print-labels')
+        @if ($withoutBarcode > 0)
+            <form method="POST" action="{{ route('products.barcodes.missing') }}" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                @csrf
+                <span>{{ $withoutBarcode }} {{ $withoutBarcode === 1 ? 'producto no tiene' : 'productos no tienen' }} código de barras: el lector no los encontrará.</span>
+                <button class="rounded border border-amber-700 bg-white px-3 py-2 font-medium">Generar los que faltan</button>
+            </form>
+        @endif
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <form class="flex gap-2">
                 <input name="q" value="{{ request('q') }}" placeholder="Nombre, código o barras" class="rounded border-gray-300">
@@ -11,7 +19,12 @@
                 </select>
                 <button class="rounded bg-gray-800 px-3 text-white">Buscar</button>
             </form>
-            <a href="{{ route('products.create') }}" class="rounded bg-indigo-600 px-4 py-2 text-white">Nuevo producto</a>
+            <div class="flex flex-wrap gap-2">
+                @if (config('casamarket.parts_catalog'))
+                    <a href="{{ route('products.model.create') }}" class="rounded bg-green-600 px-4 py-2 text-white">Nuevo modelo con colores</a>
+                @endif
+                <a href="{{ route('products.create') }}" class="rounded bg-indigo-600 px-4 py-2 text-white">Nuevo producto</a>
+            </div>
         </div>
         <div class="overflow-x-auto rounded bg-white shadow">
             <table class="w-full text-sm">
@@ -23,7 +36,7 @@
                 @forelse ($products as $p)
                     @php($stock = (float) ($p->stocks->first()->quantity ?? 0))
                     <tr class="border-t">
-                        <td class="p-2">{{ $p->code }}</td>
+                        <td class="p-2">{{ $p->code }}@if ($p->barcode && $p->barcode !== $p->code)<span class="block text-xs text-gray-500">{{ $p->barcode }}</span>@endif</td>
                         <td>
                             <div class="flex items-center gap-3 py-1">
                                 @if ($p->image_url)
@@ -31,7 +44,8 @@
                                 @else
                                     <div class="flex h-10 w-10 flex-none items-center justify-center rounded bg-gray-100 text-sm font-semibold text-gray-400">{{ mb_strtoupper(mb_substr($p->name, 0, 1)) }}</div>
                                 @endif
-                                <span>{{ $p->name }} @unless($p->is_active)<span class="text-xs text-red-500">(inactivo)</span>@endunless</span>
+                                <span>{{ $p->name }} @unless($p->is_active)<span class="text-xs text-red-500">(inactivo)</span>@endunless
+                                    @if ($p->fitments->isNotEmpty())<span class="block text-xs text-gray-500">{{ $p->fitmentLabel() }}</span>@endif</span>
                             </div>
                         </td>
                         <td>{{ $p->category?->name }}</td>

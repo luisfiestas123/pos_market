@@ -35,7 +35,7 @@ class PosController extends Controller
         $branchId = $request->user()->branch_id;
 
         $products = Product::active()
-            ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
+            ->with(['fitments', 'stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($request->string('q')->toString())
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->integer('category')))
             ->bestMatchFirst($request->string('q')->toString())
@@ -47,6 +47,7 @@ class PosController extends Controller
                 'code' => $p->code,
                 'barcode' => $p->barcode,
                 'name' => $p->name,
+                'fits' => $p->fitmentLabel(), // motos compatibles
                 'price' => (float) $p->sale_price,
                 'wholesale' => $p->hasWholesalePrice() ? (float) $p->wholesale_price : null,
                 'unit_code' => $p->unit_code,

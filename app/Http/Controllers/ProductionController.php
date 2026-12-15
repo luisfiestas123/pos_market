@@ -38,6 +38,13 @@ class ProductionController extends Controller
         ]);
     }
 
+    /** «id:cantidad,…» para abrir Etiquetas con lo que se acaba de registrar. */
+    private function labelItems(array $items): string
+    {
+        return collect($items)->groupBy('product_id')
+            ->map(fn ($rows, $id) => $id.':'.max(1, (int) $rows->sum('quantity')))->implode(',');
+    }
+
     public function store(ProductionRequest $request, ProductionService $production): RedirectResponse
     {
         abort_unless(config('casamarket.production_enabled'), 404);
@@ -59,6 +66,6 @@ class ProductionController extends Controller
             throw $e;
         }
 
-        return redirect()->route('production.index')->with('status', 'Entrada registrada: '.($units + 0).' en total. El stock ya está actualizado.');
+        return redirect()->route('production.index')->with('label_items', $this->labelItems($data['items']))->with('status', 'Entrada registrada: '.($units + 0).' en total. El stock ya está actualizado.');
     }
 }

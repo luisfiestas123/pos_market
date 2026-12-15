@@ -168,6 +168,14 @@ class WholesaleProductionTest extends TestCase
         $this->actingAs($this->admin)->get(route('inventory.kardex', $this->fairing))->assertOk()->assertSee('Producción');
     }
 
+    public function test_camera_reader_is_available_where_products_are_scanned(): void
+    {
+        config(['casamarket.parts_catalog' => true]);
+        foreach (['pos.index', 'production.index', 'products.model.create'] as $route) {
+            $this->actingAs($this->admin)->get(route($route))->assertOk()->assertSee('Leer código con la cámara')->assertSee('window.CameraScanner = {', false);
+        }
+    }
+
     public function test_invalid_production_changes_nothing(): void
     {
         $post = fn (array $items) => $this->actingAs($this->admin)->post(route('production.store'), ['token' => (string) Str::uuid(), 'items' => $items]);

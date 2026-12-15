@@ -17,6 +17,7 @@ class Product extends Model
     protected $fillable = [
         'category_id', 'code', 'barcode', 'name', 'image_path', 'unit_code', 'igv_affectation',
         'cost_price', 'sale_price', 'wholesale_price', 'min_stock', 'track_stock', 'is_active',
+        'color', 'variant_group', 'fitment_text',
     ];
 
     protected function casts(): array
@@ -41,6 +42,32 @@ class Product extends Model
         return $this->hasMany(ProductStock::class);
     }
 
+    public function fitments(): HasMany
+    {
+        return $this->hasMany(ProductFitment::class)->orderBy('id');
+    }
+
+    /** Los demás colores del mismo modelo. */
+    public function siblings(): \Illuminate\Database\Eloquent\Builder
+    {
+        return static::query()->whereNotNull('variant_group')->where('variant_group', $this->variant_group)->whereKeyNot($this->getKey());
+    }
+
+    /** @param array<int,array{brand?:?string,model:string,year_from?:int|string|null,year_to?:int|string|null}> $rows */
+    public function replaceFitments(array $rows): void
+    {
+        $this->fitments()->delete();
+        $saved = $this->fitments()->createMany($rows);
+        $this->setRelation('fitments', $saved);
+        $this->update(['fitment_text' => $saved->map->searchText()->implode(' | ') ?: null]);
+    }
+
+    /** Motos compatibles en una línea. */
+    public function fitmentLabel(): string
+    {
+        return $this->fitments->map->label()->implode(' · ');
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(InventoryMovement::class);
@@ -58,7 +85,7 @@ class Product extends Model
 
     /**
      * Busca por palabras sueltas, en cualquier orden: «costeño arroz 5kg» encuentra «Arroz Costeño 5 kg».
-     * Cada palabra debe estar en el nombre o al inicio del código. También acepta el código o código de barras exacto.
+     * Cada palabra debe estar en el nombre, en las motos compatibles o al inicio del código. También acepta el código o código de barras exacto.
      */
     public function scopeSearch($query, ?string $term)
     {
@@ -69,17 +96,18 @@ class Product extends Model
 
         $name = $this->qualifyColumn('name');
         $code = $this->qualifyColumn('code');
+        $fits = $this->qualifyColumn('fitment_text');
 
-        return $query->where(function ($w) use ($term, $name, $code) {
+        return $query->where(function ($w) use ($term, $name, $code, $fits) {
             $w->where($code, $term)
                 ->orWhere($this->qualifyColumn('barcode'), $term)
-                ->orWhere(function ($all) use ($term, $name, $code) {
+                ->orWhere(function ($all) use ($term, $name, $code, $fits) {
                     foreach (self::searchWords($term) as $word) {
-                        $all->where(function ($one) use ($word, $name, $code) {
+                        $all->where(function ($one) use ($word, $name, $code, $fits) {
                             $pattern = self::numberPattern($word);
                             $pattern !== null
-                                ? $one->whereRaw("{$name} REGEXP ?", [$pattern])
-                                : $one->where($name, 'like', '%'.addcslashes($word, '%_\\').'%');
+                                ? $one->whereRaw("{$name} REGEXP ?", [$pattern])->orWhereRaw("{$fits} REGEXP ?", [$pattern])
+                                : $one->where($name, 'like', '%'.addcslashes($word, '%_\\').'%')->orWhere($fits, 'like', '%'.addcslashes($word, '%_\\').'%');
 
                             if (mb_strlen($word) >= 3) {
                                 $one->orWhere($code, 'like', addcslashes($word, '%_\\').'%');

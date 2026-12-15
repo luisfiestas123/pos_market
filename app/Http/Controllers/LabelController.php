@@ -16,9 +16,36 @@ use Illuminate\View\View;
 
 class LabelController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('labels.index');
+        // ?items=12:5,13:2 → abre la pantalla con esos productos y cantidades ya elegidos
+        $wanted = collect(explode(',', $request->string('items')->limit(2000, '')->toString()))
+            ->map(fn ($pair) => array_pad(explode(':', $pair), 2, 1))
+            ->filter(fn ($pair) => ctype_digit((string) $pair[0]))
+            ->take(50)
+            ->mapWithKeys(fn ($pair) => [(int) $pair[0] => min(500, max(1, (int) $pair[1]))]);
+
+        $branchId = $request->user()->branch_id;
+        $items = $wanted->isEmpty() ? [] : Product::query()
+            ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
+            ->whereIn('id', $wanted->keys())->orderBy('name')->get()
+            ->map(fn (Product $p) => $this->labelData($p) + ['qty' => $wanted[$p->id]])->values();
+
+        return view('labels.index', ['items' => $items]);
+    }
+
+    /** @return array<string,mixed> */
+    private function labelData(Product $p): array
+    {
+        return [
+            'id' => $p->id,
+            'name' => $p->name,
+            'code' => $p->code,
+            'barcode' => $p->barcode,
+            'has_barcode' => filled($p->barcode),
+            'by_weight' => $p->allowsDecimalQuantity(),
+            'stock' => (float) ($p->stocks->first()->quantity ?? 0),
+        ];
     }
 
     /** Busca productos para agregarlos a la impresión (incluye los que aún no tienen precio). */
@@ -38,15 +65,7 @@ class LabelController extends Controller
             ->orderBy('name')
             ->limit(20)
             ->get()
-            ->map(fn (Product $p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'code' => $p->code,
-                'barcode' => $p->barcode,
-                'has_barcode' => filled($p->barcode),
-                'by_weight' => $p->allowsDecimalQuantity(),
-                'stock' => (float) ($p->stocks->first()->quantity ?? 0),
-            ]);
+            ->map(fn (Product $p) => $this->labelData($p));
 
         return response()->json($products);
     }
