@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class InventoryController extends Controller
@@ -20,24 +21,29 @@ class InventoryController extends Controller
     {
         $branchId = $request->user()->branch_id;
 
-        $products = Product::query()
-            ->where('track_stock', true)
-            ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
+        // La base de datos filtra, suma y pagina: así responde igual con miles de productos
+        $query = Product::query()
+            ->where('products.track_stock', true)
+            ->leftJoin('product_stocks as ps', fn ($j) => $j->on('ps.product_id', '=', 'products.id')->where('ps.branch_id', $branchId))
             ->search($request->string('q')->toString())
-            ->orderBy('name')
-            ->get()
-            ->map(function (Product $p) {
-                $p->current_stock = (float) ($p->stocks->first()->quantity ?? 0);
+            ->when($request->boolean('low'), fn ($q) => $q->whereRaw('COALESCE(ps.quantity, 0) <= products.min_stock'));
+
+        $valuation = (float) (clone $query)->sum(DB::raw('COALESCE(ps.quantity, 0) * products.cost_price'));
+
+        $products = $query
+            ->select('products.*')
+            ->selectRaw('COALESCE(ps.quantity, 0) as current_stock')
+            ->orderBy('products.name')->orderBy('products.id')
+            ->paginate(50)
+            ->withQueryString()
+            ->through(function (Product $p) {
+                $p->current_stock = (float) $p->current_stock;
                 $p->is_low = $p->current_stock <= (float) $p->min_stock;
 
                 return $p;
-            })
-            ->when($request->boolean('low'), fn ($c) => $c->where('is_low', true));
+            });
 
-        return view('inventory.index', [
-            'products' => $products,
-            'valuation' => $products->sum(fn ($p) => $p->current_stock * (float) $p->cost_price),
-        ]);
+        return view('inventory.index', compact('products', 'valuation'));
     }
 
     public function kardex(Request $request, Product $product): View
@@ -50,10 +56,11 @@ class InventoryController extends Controller
         return view('inventory.kardex', compact('product', 'movements'));
     }
 
-    public function adjustForm(): View
+    public function adjustForm(Request $request): View
     {
         return view('inventory.adjust', [
-            'products' => Product::active()->where('track_stock', true)->orderBy('name')->get(['id', 'code', 'name']),
+            // El buscador consulta al servidor: aquí solo hace falta el producto elegido si el formulario volvió con errores
+            'products' => Product::whereKey($request->old('product_id'))->get(['id', 'code', 'name']),
         ]);
     }
 

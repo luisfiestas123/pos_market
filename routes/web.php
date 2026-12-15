@@ -82,6 +82,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::resource('categories', CategoryController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('suppliers', SupplierController::class)->except('show');
 
+        Route::get('purchases/products', [PurchaseController::class, 'products'])->name('purchases.products');
         Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'store', 'show']);
         Route::post('purchases/{purchase}/void', [PurchaseController::class, 'void'])->name('purchases.void');
 
