@@ -184,4 +184,37 @@ class ReceiptPrintTest extends TestCase
 
         $this->actingAs($this->jorge)->get(route('sales.show', $sale))->assertOk()->assertSee('Imprimir en ticketera');
     }
+
+    public function test_pdf_ticket_fits_the_printable_width_and_never_exceeds_the_sheet(): void
+    {
+        $receipts = app(\App\Services\ReceiptService::class);
+        $pages = function (Sale $sale) use ($receipts) {
+            $pdf = $receipts->pdf($sale, 'ticket');
+            $pdf->output();
+
+            return $pdf->getDomPDF();
+        };
+
+        // Una ticketera de 80 mm imprime 72 mm: más ancho corta los importes
+        $short = $pages($this->sell($this->jorge, 'boleta'));
+        $this->assertLessThanOrEqual(72.1 / 25.4 * 72, $short->getPaperSize()[2]);
+        $this->assertSame(1, $short->getCanvas()->get_page_count());
+
+        // Un ticket largo pasa a otra hoja de 210 mm en vez de cortarse
+        $long = $pages(app(SaleService::class)->create([
+            'document_type' => 'boleta',
+            'customer_id' => null,
+            'items' => array_fill(0, 30, ['product_id' => $this->product->id, 'quantity' => 1]),
+            'payments' => [['method' => 'cash', 'amount' => 500]],
+        ], $this->jorge));
+        $this->assertLessThanOrEqual(210 / 25.4 * 72, $long->getPaperSize()[3]);
+        $this->assertGreaterThan(1, $long->getCanvas()->get_page_count());
+
+        // Papel angosto de 50 x 80 mm: 48 mm de ancho y hojas de 80 mm
+        $this->printer(['connection' => 'browser', 'device' => null, 'paper' => '58', 'pdf_sheet_mm' => 80]);
+        $narrow = $pages($this->sell($this->jorge, 'boleta'));
+        $this->assertLessThanOrEqual(50 / 25.4 * 72, $narrow->getPaperSize()[2]);
+        $this->assertLessThanOrEqual(80 / 25.4 * 72 + 0.01, $narrow->getPaperSize()[3]);
+        $this->assertGreaterThan(1, $narrow->getCanvas()->get_page_count());
+    }
 }

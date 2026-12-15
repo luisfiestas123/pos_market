@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <style>
-    @page { margin: 8px 10px; }
+    @page { margin: 8px; }
     body { font-family: DejaVu Sans, sans-serif; font-size: 8.5px; color: #000; }
     table { width: 100%; border-collapse: collapse; }
+    td { vertical-align: bottom; } td.r { white-space: nowrap; padding-left: 6px; }
+    tr, .keep { page-break-inside: avoid; }
     .c { text-align: center; } .r { text-align: right; }
     .line { border-top: 1px dashed #000; margin: 5px 0; }
 </style></head><body>
@@ -26,10 +28,10 @@
 <div class="line"></div>
 <table>
     @foreach ($sale->items as $i)
-        <tr><td colspan="2">{{ $i->description }}</td></tr>
-       <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3).' kg' : ($i->quantity + 0) }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
+        <tr><td>{{ $i->description }}<br>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3).' kg' : ($i->quantity + 0) }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
     @endforeach
 </table>
+<div class="keep">
 <div class="line"></div>
 <table>
     @if ($sale->discount_amount > 0)
@@ -52,6 +54,8 @@
 </table>
 <div class="line"></div>
 <div style="font-size:7.5px;">{{ $inWords }}</div>
+</div>
+<div class="keep">
 @if ($qr)
     <div class="c" style="margin-top:6px;"><img src="data:image/svg+xml;base64,{{ $qr }}" style="width:80px;"></div>
     @if ($sale->hash)<div class="c" style="font-size:6px; word-break: break-all;">Hash: {{ $sale->hash }}</div>@endif
@@ -59,4 +63,5 @@
 @endif
 <div class="c" style="margin-top:6px;">¡Gracias por su compra!</div>
 @if ($sale->status === 'voided')<div class="c" style="font-size:14px; font-weight:bold;">ANULADO</div>@endif
+</div>
 </body></html>

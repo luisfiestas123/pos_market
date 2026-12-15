@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CreditNote;
+use App\Models\PrinterSetting;
 use App\Models\Sale;
 use App\Support\AmountInWords;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -24,13 +25,34 @@ class ReceiptService
         ];
 
         if ($format === 'ticket') {
-            // 80 mm de ancho; el alto crece con la cantidad de líneas
-            $height = 330 + $sale->items->count() * 34 + $sale->payments->count() * 14 + ($sale->discount_amount > 0 ? 28 : 0);
+            // Ancho que de verdad imprime la ticketera (Ajustes → Impresora): si el PDF es más ancho, se cortan los importes
+            $setting = PrinterSetting::current();
+            $width = $setting->printableWidthMm();
+            $height = min($this->ticketHeight($sale, $width), $setting->pdfSheetMm() * 72 / 25.4);
+            $points = fn (float $value): float => floor($value * 100) / 100; // hacia abajo: nunca más grande que el papel
 
-            return Pdf::loadView('sales.pdf.ticket', $data)->setPaper([0, 0, 226.77, $height]);
+            return Pdf::loadView('sales.pdf.ticket', $data)->setPaper([0, 0, $points($width * 72 / 25.4), $points($height)]);
         }
 
         return Pdf::loadView('sales.pdf.a4', $data)->setPaper('a4');
+    }
+
+    /** Alto del ticket en puntos según su contenido, contando los textos que ocupan más de una línea en ese ancho. */
+    private function ticketHeight(Sale $sale, float $widthMm): float
+    {
+        $perLine = max(15, (int) floor(($widthMm - 4) * 0.62)); // caracteres que entran con la letra del ticket
+        $extraLines = fn (?string $text, float $scale = 1): int => max(0, (int) ceil(mb_strlen((string) $text) * $scale / $perLine) - 1);
+        $company = $sale->branch->company;
+
+        $lines = $extraLines($company->trade_name, 1.4) + $extraLines($company->legal_name) + $extraLines($company->address)
+            + $extraLines($sale->document_type->label(), 1.1) + $extraLines('Cliente: '.$sale->customer->name)
+            + $extraLines('Cajero: '.$sale->user->name) + ($company->phone ? 1 : 0)
+            + $extraLines(AmountInWords::soles((float) $sale->total), 0.9)
+            + ($sale->document_type->requiresSunat() ? $extraLines(str_repeat('x', 50), 0.75) : $extraLines(str_repeat('x', 60), 0.8))
+            + $sale->items->sum(fn ($item) => $extraLines($item->description, 1.2));
+
+        return 330 + $sale->items->count() * 26 + $sale->payments->count() * 14
+            + ($sale->discount_amount > 0 ? 28 : 0) + ($sale->change_amount > 0 ? 14 : 0) + $lines * 11;
     }
 
     public function creditNotePdf(CreditNote $note): DomPdf

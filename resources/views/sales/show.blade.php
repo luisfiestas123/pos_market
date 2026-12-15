@@ -5,7 +5,7 @@
         <div class="rounded bg-white p-6 shadow">
             <div class="mb-3 flex flex-wrap gap-3">
                 <a target="_blank" href="{{ route('sales.pdf', $sale) }}" class="rounded bg-indigo-600 px-3 py-1 text-white">PDF</a>
-                <a target="_blank" href="{{ route('sales.pdf', [$sale, 'format' => 'ticket']) }}" class="rounded bg-gray-700 px-3 py-1 text-white">Ticket 80 mm</a>
+                <a target="_blank" href="{{ route('sales.pdf', [$sale, 'format' => 'ticket']) }}" class="rounded bg-gray-700 px-3 py-1 text-white">Ticket</a>
                 <form method="POST" action="{{ route('sales.print', $sale) }}">@csrf<button class="rounded bg-green-600 px-3 py-1 text-white">Imprimir en ticketera</button></form>
                 @if (in_array(auth()->user()->role->value, ['admin', 'manager']))
                     @if (in_array($sale->sunat_status->value, ['pending', 'error']))

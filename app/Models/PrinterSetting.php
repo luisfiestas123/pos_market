@@ -10,6 +10,7 @@ class PrinterSetting extends Model
         'network' => 'Red (IP del equipo, puerto 9100)',
         'windows' => 'USB: impresora instalada en Windows y compartida',
         'serial' => 'Puerto COM / Bluetooth / LPT / archivo',
+        'browser' => 'Solo desde el navegador (sistema en la web)',
     ];
 
     public const PAPERS = ['58' => '58 mm (32 columnas)', '80' => '80 mm (48 columnas)', 'custom' => 'Personalizado'];
@@ -29,6 +30,7 @@ class PrinterSetting extends Model
     protected $fillable = [
         'connection', 'host', 'port', 'share_name', 'device', 'baud', 'paper', 'columns', 'dots',
         'codepage', 'cut_mode', 'feed_before_cut', 'copies', 'auto_print_receipt',
+        'pdf_sheet_mm',
     ];
 
     protected $casts = ['auto_print_receipt' => 'boolean'];
@@ -50,6 +52,18 @@ class PrinterSetting extends Model
             '80' => ['columns' => 48, 'dots' => 576],
             default => ['columns' => (int) $this->columns ?: 48, 'dots' => (int) $this->dots ?: 576],
         };
+    }
+
+    /** Ancho imprimible en mm: las ticketeras trabajan a 8 puntos por mm (80 mm imprime 72; 58 mm imprime 48). */
+    public function printableWidthMm(): float
+    {
+        return $this->layout()['dots'] / 8;
+    }
+
+    /** Largo de la hoja elegida en Windows para imprimir el ticket en PDF. */
+    public function pdfSheetMm(): int
+    {
+        return (int) $this->pdf_sheet_mm ?: 210;
     }
 
     public function isConfigured(): bool

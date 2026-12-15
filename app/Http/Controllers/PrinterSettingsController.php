@@ -66,12 +66,14 @@ class PrinterSettingsController extends Controller
             'feed_before_cut' => ['required', 'integer', 'between:0,10'],
             'copies' => ['required', 'integer', 'between:1,5'],
             'auto_print_receipt' => ['nullable', 'boolean'],
+            'pdf_sheet_mm' => ['nullable', 'integer', 'between:50,3300'],
         ], [
             'host.regex' => 'Escribe solo la IP o el nombre del equipo (por ejemplo 192.168.1.50).',
             'share_name.regex' => 'El nombre compartido solo puede llevar letras, números, espacios, punto, guion y guion bajo.',
             'device.regex' => 'Escribe el puerto como COM3, LPT1 o /dev/usb/lp0.',
             'host.required_if' => 'Escribe la IP de la impresora.',
             'share_name.required_if' => 'Escribe el nombre con el que Windows comparte la impresora.',
+            'pdf_sheet_mm.between' => 'El largo de la hoja debe estar entre 50 y 3300 mm.',
             'device.required_if' => 'Escribe el puerto (por ejemplo COM3).',
         ]);
 
@@ -79,6 +81,7 @@ class PrinterSettingsController extends Controller
         $data['baud'] = (int) ($data['baud'] ?? 9600);
         $data['columns'] = (int) ($data['columns'] ?? 48);
         $data['dots'] = (int) ($data['dots'] ?? 576);
+        $data['pdf_sheet_mm'] = (int) ($data['pdf_sheet_mm'] ?? 210);
         $data['auto_print_receipt'] = $request->boolean('auto_print_receipt');
 
         return $data;

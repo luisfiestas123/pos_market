@@ -168,6 +168,18 @@ class PrinterTest extends TestCase
             ->assertSessionHasErrors(['columns', 'dots']);
     }
 
+    public function test_browser_printing_can_be_saved_without_a_direct_connection(): void
+    {
+        $this->actingAs($this->user('admin'))
+            ->post(route('printer.update'), $this->form(['connection' => 'browser', 'device' => '', 'pdf_sheet_mm' => 80]))
+            ->assertSessionHasNoErrors();
+
+        $setting = PrinterSetting::current();
+        $this->assertFalse($setting->isConfigured());       // la caja abre el PDF
+        $this->assertSame(48.0, (float) $setting->printableWidthMm());
+        $this->assertSame(80, $setting->pdfSheetMm());
+    }
+
     public function test_test_ticket_is_printed_with_the_unsaved_form_values(): void
     {
         $this->actingAs($this->user('admin'))->post(route('printer.test'), $this->form())->assertSessionHas('status');

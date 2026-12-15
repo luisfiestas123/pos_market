@@ -62,6 +62,8 @@
                 <p class="text-xs text-gray-500 sm:col-span-3">Sirve para puertos COM, impresoras Bluetooth (aparecen como un puerto COM al emparejarlas), LPT1 o, en Linux, /dev/usb/lp0.</p>
             </div>
 
+            <p x-show="connection === 'browser'" class="text-xs text-gray-500">La ticketera se instala en la PC de la caja y el ticket se imprime desde el navegador (Chrome). Elige abajo el papel para que el PDF salga a la medida.</p>
+
             <div class="border-t border-stone-100 pt-4">
                 <p class="mb-2 font-semibold text-ink">2. Papel</p>
                 <div class="grid gap-3 sm:grid-cols-3">
@@ -78,8 +80,12 @@
                     <label class="text-sm" x-show="paper === 'custom'">Puntos de ancho
                         <input name="dots" type="number" min="200" max="832" value="{{ $v('dots', 576) }}" class="mt-1 w-full rounded-lg border-stone-300">
                     </label>
+                    <label class="text-sm">Largo de hoja del PDF (mm)
+                        <input name="pdf_sheet_mm" type="number" min="50" max="3300" value="{{ $v('pdf_sheet_mm', 210) ?: 210 }}" class="mt-1 w-full rounded-lg border-stone-300">
+                    </label>
                 </div>
                 <p class="mt-1 text-xs text-gray-500" x-show="paper === 'custom'">Ejemplo: rollo de 76 mm → 42 caracteres y 512 puntos; 50 mm → 28 caracteres y 336 puntos.</p>
+                <p class="mt-1 text-xs text-gray-500">El largo solo se usa al imprimir el ticket desde el navegador: escribe el segundo número del «Tamaño de papel» de Chrome. Para «80(72.1) x 210 mm» escribe 210; para «50mm x 80mm» elige rollo de 58 mm y escribe 80. Si el ticket no entra en una hoja, sigue en la siguiente.</p>
             </div>
 
             <div class="border-t border-stone-100 pt-4">
@@ -114,7 +120,7 @@
 
             <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-4">
                 <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-700">Guardar</button>
-                <button type="submit" formaction="{{ route('printer.test') }}" formmethod="POST"
+                <button type="submit" x-show="connection !== 'browser'" formaction="{{ route('printer.test') }}" formmethod="POST"
                         class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 font-medium text-gray-700 hover:bg-stone-50">Imprimir prueba</button>
             </div>
             <p class="text-xs text-gray-500">«Imprimir prueba» usa lo que ves en el formulario, aunque todavía no hayas guardado. Si las tildes salen mal, cambia «Tildes y ñ»; si el ticket sale cortado, revisa el ancho del rollo.</p>
