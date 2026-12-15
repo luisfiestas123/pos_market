@@ -12,7 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['role' => \App\Http\Middleware\EnsureUserHasRole::class]);
-        //
+        // Expulsa a los usuarios desactivados aunque ya tuvieran la sesión abierta
+        $middleware->web(append: [\App\Http\Middleware\EnsureUserIsActive::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

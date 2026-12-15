@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\CashService;
@@ -22,7 +23,11 @@ class PosController extends Controller
             return redirect()->route('cash.index')->withErrors('Abre tu caja para empezar a vender.');
         }
 
-        return view('pos.index', ['session' => $session]);
+        return view('pos.index', [
+            'session' => $session,
+            // Para los filtros rápidos por categoría de la pantalla de ventas
+            'categories' => Category::active()->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function products(Request $request): JsonResponse
@@ -32,6 +37,7 @@ class PosController extends Controller
         $products = Product::active()
             ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($request->string('q')->toString())
+            ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->integer('category')))
             ->orderBy('name')
             ->limit(24)
             ->get()

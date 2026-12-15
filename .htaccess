@@ -1,0 +1,3 @@
+# Nadie debe abrir por la web el codigo, el .env, los registros ni los certificados.
+# Solo se publica la carpeta public/ (ver public/.htaccess).
+Require all denied

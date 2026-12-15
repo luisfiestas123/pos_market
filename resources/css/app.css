@@ -3,3 +3,19 @@
 @tailwind utilities;
 
 [x-cloak] { display: none !important; }
+
+/* Menú lateral: se puede desplazar con la rueda o el dedo si la pantalla es muy chica,
+   pero nunca se ve la barra de desplazamiento. */
+.sidebar-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar-scroll::-webkit-scrollbar { display: none; }
+
+/* Celular: una tabla más ancha que la pantalla se desplaza dentro de sí misma
+   en lugar de ensanchar toda la página. */
+@media (max-width: 767px) {
+    main table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}

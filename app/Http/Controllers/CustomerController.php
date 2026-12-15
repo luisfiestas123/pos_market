@@ -30,7 +30,19 @@ class CustomerController extends Controller
 
     public function store(CustomerRequest $request): RedirectResponse
     {
-        Customer::create($request->validated());
+        $data = $request->validated();
+
+        // Si ese documento pertenece a un cliente eliminado, se recupera en vez de duplicarlo
+        $deleted = filled($data['doc_number'] ?? null)
+            ? Customer::onlyTrashed()->where('doc_type', $data['doc_type'])->where('doc_number', $data['doc_number'])->first()
+            : null;
+
+        if ($deleted) {
+            $deleted->restore();
+            $deleted->update($data);
+        } else {
+            Customer::create($data);
+        }
 
         return redirect()->route('customers.index')->with('status', 'Cliente creado.');
     }
@@ -49,6 +61,10 @@ class CustomerController extends Controller
 
     public function destroy(Customer $customer): RedirectResponse
     {
+        if ($customer->doc_type === '0' && ! $customer->doc_number) {
+            return back()->withErrors('El cliente genérico se usa en las ventas sin identificar: no se puede eliminar.');
+        }
+
         $customer->delete();
 
         return redirect()->route('customers.index')->with('status', 'Cliente eliminado.');

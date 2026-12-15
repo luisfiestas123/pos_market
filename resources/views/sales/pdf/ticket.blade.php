@@ -27,11 +27,15 @@
 <table>
     @foreach ($sale->items as $i)
         <tr><td colspan="2">{{ $i->description }}</td></tr>
-       <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3).' kg' : ($i->quantity + 0) }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
+       <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3).' kg' : ($i->quantity + 0) }} x {{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
     @endforeach
 </table>
 <div class="line"></div>
 <table>
+    @if ($sale->discount_amount > 0)
+        <tr><td>Subtotal</td><td class="r">{{ number_format($sale->subtotal_before_discount, 2) }}</td></tr>
+        <tr><td>Descuento</td><td class="r">- {{ number_format($sale->discount_amount, 2) }}</td></tr>
+    @endif
     @if ($sale->document_type->requiresSunat())
         @if ($sale->taxable_amount > 0)<tr><td>Op. gravadas</td><td class="r">{{ number_format($sale->taxable_amount, 2) }}</td></tr>@endif
         @if ($sale->exonerated_amount > 0)<tr><td>Op. exoneradas</td><td class="r">{{ number_format($sale->exonerated_amount, 2) }}</td></tr>@endif

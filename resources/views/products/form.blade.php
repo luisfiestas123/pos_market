@@ -3,10 +3,19 @@
     <div class="mx-auto max-w-3xl p-4">
         @include('partials.flash')
         <form method="POST" enctype="multipart/form-data" class="grid grid-cols-1 gap-4 rounded bg-white p-6 shadow sm:grid-cols-2"
+              x-data="barcodeGen()"
               action="{{ $product->exists ? route('products.update', $product) : route('products.store') }}">
             @csrf @if ($product->exists) @method('PUT') @endif
-            <label>Código<input name="code" value="{{ old('code', $product->code) }}" class="mt-1 w-full rounded border-gray-300" required></label>
-            <label>Código de barras<input name="barcode" value="{{ old('barcode', $product->barcode) }}" class="mt-1 w-full rounded border-gray-300"></label>
+            <label>Código<input name="code" x-ref="code" value="{{ old('code', $product->code) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Código de barras<input name="barcode" x-ref="barcode" value="{{ old('barcode', $product->barcode) }}" class="mt-1 w-full rounded border-gray-300"></label>
+            <div class="sm:col-span-2 -mt-2 flex flex-wrap items-center gap-3 text-sm">
+                <button type="button" @click="generate()" :disabled="busy"
+                        class="rounded border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    <span x-text="busy ? 'Generando…' : 'Generar código de barras'"></span>
+                </button>
+                <span class="text-xs text-gray-500">Para productos sin código de barras: completa “Código” y “Código de barras” con un código interno (EAN-13) listo para imprimir en etiquetas.</span>
+                <span x-show="error" x-cloak class="text-red-600" x-text="error"></span>
+            </div>
             <label class="sm:col-span-2">Nombre<input name="name" value="{{ old('name', $product->name) }}" class="mt-1 w-full rounded border-gray-300" required></label>
             <label>Categoría
                 <select name="category_id" class="mt-1 w-full rounded border-gray-300">
@@ -60,4 +69,26 @@
             </div>
         </form>
     </div>
+
+    <script>
+        function barcodeGen() {
+            return {
+                busy: false, error: '',
+                async generate() {
+                    const code = this.$refs.code, barcode = this.$refs.barcode;
+                    if ((code.value.trim() || barcode.value.trim())
+                        && !confirm('Ya hay un código escrito. ¿Reemplazarlo por uno nuevo generado?')) return;
+                    this.busy = true; this.error = '';
+                    try {
+                        const r = await fetch(@js(route('products.next-barcode')), { headers: { Accept: 'application/json' } });
+                        if (!r.ok) throw new Error();
+                        const d = await r.json();
+                        code.value = d.code; barcode.value = d.code;
+                    } catch (e) {
+                        this.error = 'No se pudo generar el código. Intenta de nuevo.';
+                    } finally { this.busy = false; }
+                },
+            };
+        }
+    </script>
 </x-app-layout>

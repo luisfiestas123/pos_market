@@ -27,7 +27,9 @@ class CustomerRequest extends FormRequest
         return [
             'doc_type' => ['required', Rule::in(['0', '1', '4', '6', '7'])],
             'doc_number' => [...$docRule, Rule::unique('customers', 'doc_number')
-                ->where('doc_type', $this->input('doc_type'))->ignore($id)],
+                ->where('doc_type', $this->input('doc_type'))->ignore($id)
+                // Al crear, un cliente eliminado no bloquea: el controlador lo recupera
+                ->when(! $id, fn ($rule) => $rule->whereNull('deleted_at'))],
             'name' => ['required', 'string', 'max:255'],
             'address' => [Rule::requiredIf($this->input('doc_type') === '6'), 'nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],

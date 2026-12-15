@@ -42,13 +42,17 @@ class PurchaseController extends Controller
         return redirect()->route('purchases.show', $purchase)->with('status', 'Compra registrada y stock actualizado.');
     }
 
-    public function show(Purchase $purchase): View
+    public function show(Request $request, Purchase $purchase): View
     {
+        $this->authorizeBranch($request, $purchase);
+
         return view('purchases.show', ['purchase' => $purchase->load('items.product', 'supplier', 'user')]);
     }
 
     public function void(Request $request, Purchase $purchase): RedirectResponse
     {
+        $this->authorizeBranch($request, $purchase);
+
         try {
             $this->purchases->void($purchase, $request->user());
         } catch (RuntimeException|InsufficientStockException $e) {
@@ -56,5 +60,11 @@ class PurchaseController extends Controller
         }
 
         return back()->with('status', 'Compra anulada y stock revertido.');
+    }
+
+    /** Solo se ven y anulan compras de la propia sucursal. */
+    private function authorizeBranch(Request $request, Purchase $purchase): void
+    {
+        abort_unless($purchase->branch_id === $request->user()->branch_id, 404);
     }
 }

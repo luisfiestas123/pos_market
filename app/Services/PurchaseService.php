@@ -69,11 +69,13 @@ class PurchaseService
     /** Anula la compra y revierte el stock (falla si ya se vendió parte). */
     public function void(Purchase $purchase, User $user): Purchase
     {
-        if ($purchase->status === 'voided') {
-            throw new RuntimeException('La compra ya está anulada.');
-        }
-
         return DB::transaction(function () use ($purchase, $user) {
+            // Se relee con bloqueo para que un doble clic no descuente el stock dos veces
+            $purchase = Purchase::whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+            if ($purchase->status === 'voided') {
+                throw new RuntimeException('La compra ya está anulada.');
+            }
+
             foreach ($purchase->items()->with('product')->get() as $item) {
                 $this->inventory->decrease(
                     $item->product, $purchase->branch_id, (float) $item->quantity,

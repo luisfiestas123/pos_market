@@ -38,7 +38,7 @@
     <thead><tr><th style="width:8%">Cant.</th><th style="width:8%">Unid.</th><th>Descripción</th><th class="r" style="width:14%">P. unit.</th><th class="r" style="width:14%">Importe</th></tr></thead>
     <tbody>
     @foreach ($sale->items as $i)
-        <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3) : $i->quantity + 0 }}</td><td>{{ $i->unit_code }}</td><td>{{ $i->description }}</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($i->total, 2) }}</td></tr>
+        <tr><td>{{ $i->unit_code === 'KGM' ? number_format($i->quantity, 3) : $i->quantity + 0 }}</td><td>{{ $i->unit_code }}</td><td>{{ $i->description }}</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
     @endforeach
     </tbody>
 </table>
@@ -52,6 +52,10 @@
     </td>
     <td style="width:40%;">
         <table>
+            @if ($sale->discount_amount > 0)
+                <tr><td>Subtotal</td><td class="r">S/ {{ number_format($sale->subtotal_before_discount, 2) }}</td></tr>
+                <tr><td>Descuento</td><td class="r">- S/ {{ number_format($sale->discount_amount, 2) }}</td></tr>
+            @endif
             @if ($sale->taxable_amount > 0)<tr><td>Op. gravadas</td><td class="r">S/ {{ number_format($sale->taxable_amount, 2) }}</td></tr>@endif
             @if ($sale->exonerated_amount > 0)<tr><td>Op. exoneradas</td><td class="r">S/ {{ number_format($sale->exonerated_amount, 2) }}</td></tr>@endif
             @if ($sale->unaffected_amount > 0)<tr><td>Op. inafectas</td><td class="r">S/ {{ number_format($sale->unaffected_amount, 2) }}</td></tr>@endif

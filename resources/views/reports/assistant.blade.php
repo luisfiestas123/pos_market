@@ -18,7 +18,7 @@
             <div x-ref="log" class="flex-1 space-y-3 overflow-y-auto p-4">
                 <div x-show="!messages.length" class="space-y-3 text-gray-600">
                     <p class="text-lg font-semibold text-gray-800">¿Qué quieres saber de tu negocio?</p>
-                    <p class="text-sm">Pregúntame por tus ventas, clientes, productos o stock. Puedes escribir o hablar con el micrófono 🎙️.</p>
+                    <p class="text-sm">Pregúntame por tus ventas, clientes, productos, stock o por lo que vendió cada cajero. También puedo prepararte un informe en Excel, Word o PDF. Puedes escribir o hablar con el micrófono 🎙️.</p>
                     <div class="flex flex-wrap gap-2">
                         <template x-for="s in suggestions" :key="s">
                             <button type="button" @click="send(s)" class="rounded-full border px-3 py-1 text-sm hover:bg-gray-50" x-text="s"></button>
@@ -30,6 +30,15 @@
                     <div :class="m.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
                         <div :class="m.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-900'" class="max-w-[85%] rounded-lg px-3 py-2">
                             <p class="whitespace-pre-wrap text-sm" x-text="m.text"></p>
+
+                            {{-- Documentos generados por el asistente --}}
+                            <template x-for="d in (m.downloads || [])" :key="d.url">
+                                <a :href="d.url" class="mt-2 flex items-center gap-2 rounded bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                                    <span>📎 Descargar</span><span class="truncate font-normal" x-text="d.name"></span>
+                                </a>
+                            </template>
+                            <p x-show="(m.downloads || []).length" class="mt-1 text-xs text-gray-500">El enlace vence en 10 minutos.</p>
+
                             <div x-show="m.role === 'assistant'" class="mt-1 flex items-center gap-2 text-xs text-gray-500">
                                 <button type="button" x-show="ttsOk" @click="say(m.text)" title="Escuchar">🔊 Escuchar</button>
                                 <span x-show="m.tools && m.tools.length" x-text="'· consultó: ' + (m.tools || []).map(t => toolNames[t] || t).join(', ')"></span>
@@ -61,12 +70,14 @@
                     <button type="button" x-show="messages.length" @click="messages = []; stopSpeaking()" class="ml-auto text-gray-500">Nueva conversación</button>
                 </div>
                 <p x-show="!sttOk" class="mt-1 text-xs text-gray-500">Tu navegador no permite dictado por voz; usa Chrome, Edge o Safari para hablar con el asistente.</p>
+                <p x-show="sttOk && micWarn" x-text="micWarn" class="mt-1 text-xs text-amber-700"></p>
             </div>
         </div>
 
         <p class="mt-3 text-xs text-gray-500">
             El asistente solo lee datos de tu sucursal y no modifica nada. Para responder, se envían a la IA cifras resumidas
-            (ventas, productos, clientes con DNI/RUC parcialmente oculto). Verifica las cifras importantes en los reportes.
+            (ventas, productos, clientes con DNI/RUC parcialmente oculto, y el nombre y rol del personal que registró las ventas).
+            Los documentos que genera se arman en tu servidor con datos reales; verifica las cifras importantes en los reportes.
         </p>
     </div>
 
@@ -76,8 +87,11 @@
                 messages: [], input: '', busy: false, error: '',
                 listening: false, speaking: false, sttOk: false, ttsOk: false,
                 speak: true, autoSend: true, heardFinal: false, recog: null, voice: null,
+                micWarn: '', micTimer: null, gotText: false, manualStop: false,
                 suggestions: [
                     'Dame un resumen de hoy',
+                    '¿Cuánto vendió cada cajero hoy?',
+                    'Prepárame las ventas del mes en Excel',
                     '¿Cómo van las ventas de esta semana comparadas con la pasada?',
                     '¿Cuáles son los 5 productos más vendidos del mes?',
                     '¿Qué clientes compraron más esta semana?',
@@ -87,6 +101,7 @@
                 ],
                 toolNames: {
                     sales_summary: 'ventas', compare_periods: 'comparación', top_products: 'productos', top_customers: 'clientes',
+                    sales_by_user: 'ventas por usuario', users_list: 'usuarios', export_report: 'documento',
                     payment_methods: 'medios de pago', sales_by_hour: 'horarios', low_stock: 'stock', sunat_status: 'SUNAT', cash_status: 'caja',
                 },
 
@@ -100,9 +115,24 @@
                     // Dictado por voz (Web Speech API)
                     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
                     if (SR) {
+                        const noText = 'No recibí texto del dictado. Habla cerca del micrófono; si usas Opera u otro navegador sin dictado, prueba con Chrome o Edge, o escribe tu pregunta.';
                         const r = new SR();
                         r.lang = 'es-PE'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+
+                        r.onstart = () => {
+                            this.gotText = false; this.manualStop = false;
+                            clearTimeout(this.micTimer);
+                            // Si en 8 segundos no llega nada, el navegador probablemente no transcribe: se avisa en vez de quedarse mudo
+                            this.micTimer = setTimeout(() => {
+                                if (this.listening && !this.gotText) {
+                                    this.error = noText;
+                                    try { this.recog.stop(); } catch (e) {}
+                                }
+                            }, 8000);
+                        };
                         r.onresult = (e) => {
+                            this.gotText = true;
+                            clearTimeout(this.micTimer);
                             let t = '';
                             for (let i = e.resultIndex; i < e.results.length; i++) {
                                 t += e.results[i][0].transcript;
@@ -111,17 +141,32 @@
                             this.input = t;
                         };
                         r.onend = () => {
+                            clearTimeout(this.micTimer);
                             this.listening = false;
+                            if (!this.gotText && !this.error && !this.manualStop) this.error = noText;
                             if (this.heardFinal && this.autoSend && this.input.trim()) this.send();
-                            this.heardFinal = false;
+                            this.heardFinal = false; this.manualStop = false;
                         };
                         r.onerror = (e) => {
+                            clearTimeout(this.micTimer);
                             this.listening = false;
-                            this.error = e.error === 'not-allowed' ? 'Permite el acceso al micrófono en tu navegador (se requiere HTTPS).'
-                                : e.error === 'no-speech' ? 'No te escuché, inténtalo otra vez.'
-                                : 'No pude usar el micrófono (' + e.error + ').';
+                            if (e.error === 'aborted') return;
+                            const msgs = {
+                                'not-allowed': 'Permite el acceso al micrófono en tu navegador (se requiere HTTPS o localhost).',
+                                'service-not-allowed': 'Permite el acceso al micrófono en tu navegador (se requiere HTTPS o localhost).',
+                                'no-speech': 'No te escuché, inténtalo otra vez.',
+                                'audio-capture': 'No encuentro un micrófono conectado.',
+                                'network': 'El dictado necesita internet y un navegador compatible. Usa Chrome o Edge, o escribe tu pregunta.',
+                                'language-not-supported': 'Tu navegador no admite dictado en español. Escribe tu pregunta.',
+                            };
+                            this.error = msgs[e.error] || ('No pude usar el micrófono (' + e.error + '). Prueba con Chrome o Edge, o escribe tu pregunta.');
                         };
                         this.recog = r; this.sttOk = true;
+
+                        // Opera expone la API pero suele no transcribir
+                        if (/OPR\/|Opera/.test(navigator.userAgent)) {
+                            this.micWarn = 'Estás usando Opera: el dictado por voz puede no funcionar. Si el micrófono no transcribe, abre el asistente en Chrome o Edge, o escribe tu pregunta.';
+                        }
                     }
 
                     // Voz de respuesta (Speech Synthesis)
@@ -141,7 +186,7 @@
                 },
 
                 toggleMic() {
-                    if (this.listening) { this.recog.stop(); return; }
+                    if (this.listening) { this.manualStop = true; this.recog.stop(); return; }
                     this.stopSpeaking(); this.error = ''; this.input = ''; this.heardFinal = false;
                     try { this.recog.start(); this.listening = true; } catch (e) {}
                 },
@@ -188,9 +233,9 @@
                     if (!text || this.busy) return;
 
                     this.unlockSpeech(); this.stopSpeaking();
-                    if (this.listening) { try { this.recog.stop(); } catch (e) {} }
+                    if (this.listening) { this.manualStop = true; try { this.recog.stop(); } catch (e) {} }
                     this.error = ''; this.input = ''; this.busy = true;
-                    const history = this.messages.slice(-10).map(m => ({ role: m.role, content: m.text }));
+                    const history = this.messages.slice(-6).map(m => ({ role: m.role, content: m.text }));
                     this.messages.push({ role: 'user', text });
                     this.scroll();
 
@@ -205,8 +250,16 @@
                             this.error = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'No pude responder.');
                             return;
                         }
-                        this.messages.push({ role: 'assistant', text: data.reply, tools: data.tools || [] });
-                        if (this.speak) this.say(data.reply);
+
+                        // El servidor agrega un marcador [[descarga|nombre|url]] por cada documento generado: se muestra como botón
+                        const downloads = [];
+                        const reply = String(data.reply).replace(/\n?\[\[descarga\|([^|\]]+)\|([^\]]+)\]\]/g, (_, name, url) => {
+                            downloads.push({ name, url });
+                            return '';
+                        }).trim();
+
+                        this.messages.push({ role: 'assistant', text: reply, tools: data.tools || [], downloads });
+                        if (this.speak) this.say(reply);
                     } catch (e) {
                         this.error = 'Error de conexión. Intenta nuevamente.';
                     } finally {

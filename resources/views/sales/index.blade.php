@@ -13,6 +13,7 @@
                 <option value="">SUNAT: todos</option>
                 @foreach (['pending'=>'Pendiente','accepted'=>'Aceptado','rejected'=>'Rechazado','error'=>'Error'] as $k=>$v)<option value="{{ $k }}" @selected(request('sunat')===$k)>{{ $v }}</option>@endforeach
             </select>
+            <label class="flex items-center gap-1 pb-2 text-sm"><input type="checkbox" name="discount" value="1" @checked(request()->boolean('discount'))> Solo con descuento</label>
             <button class="rounded bg-gray-800 px-3 py-2 text-white">Filtrar</button>
             <a href="{{ route('pos.index') }}" class="ml-auto rounded bg-green-600 px-4 py-2 text-white">Ir al POS</a>
         </form>
@@ -26,7 +27,9 @@
                         <td class="p-2"><a class="text-indigo-600" href="{{ route('sales.show', $s) }}">{{ strtoupper(substr($s->document_type->value, 0, 3)) }} {{ $s->full_number }}</a></td>
                         <td>{{ $s->issue_date->format('d/m/Y') }} {{ substr($s->issue_time, 0, 5) }}</td>
                         <td>{{ $s->customer?->name }}</td>
-                        <td class="text-right">S/ {{ number_format($s->total, 2) }}</td>
+                        <td class="text-right">S/ {{ number_format($s->total, 2) }}
+                            @if ($s->discount_amount > 0)<div class="text-xs text-amber-700 no-underline" title="{{ $s->discount_reason }}">Desc. S/ {{ number_format($s->discount_amount, 2) }}</div>@endif
+                        </td>
                         <td><span class="rounded px-2 py-0.5 text-xs {{ $badge }}">{{ ['accepted'=>'Aceptado','pending'=>'Pendiente','rejected'=>'Rechazado','error'=>'Error','not_applicable'=>'—'][$s->sunat_status->value] }}</span></td>
                         <td>{{ $s->status === 'voided' ? 'Anulada' : 'Emitida' }}</td>
                         <td class="p-2 text-right"><a class="text-indigo-600" target="_blank" href="{{ route('sales.pdf', $s) }}">PDF</a></td>

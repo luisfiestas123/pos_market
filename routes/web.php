@@ -2,13 +2,17 @@
 
 use App\Http\Controllers\AiSettingsController;
 use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\AssistantExportController;
 use App\Http\Controllers\CashSessionController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\CreditNoteController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\LabelController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
@@ -18,6 +22,9 @@ use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\BarcodeController;
+use App\Http\Controllers\SystemResetController;
+use App\Http\Controllers\PrinterSettingsController;
 
 // Las rutas de login las aporta Laravel Breeze (routes/auth.php).
 Route::redirect('/', '/dashboard');
@@ -33,7 +40,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     // ---- Todos los roles ----
-    Route::resource('customers', CustomerController::class)->except('show');
+    Route::resource('customers', CustomerController::class)->except(['show', 'destroy']);
 
     Route::get('cash', [CashSessionController::class, 'index'])->name('cash.index');
     Route::post('cash/open', [CashSessionController::class, 'open'])->name('cash.open');
@@ -43,18 +50,35 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('pos', [PosController::class, 'index'])->name('pos.index');
     Route::get('pos/products', [PosController::class, 'products'])->name('pos.products');
     Route::get('pos/customers', [PosController::class, 'customers'])->name('pos.customers');
+    // Consulta del escáner: la usan todos los roles (el cajero ve el aviso si el producto no está listo)
+    Route::get('pos/products/lookup', [PosProductController::class, 'lookup'])
+        ->name('pos.products.lookup')
+        ->middleware('throttle:120,1');
 
     Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
     Route::post('sales', [SaleController::class, 'store'])->name('sales.store')->middleware('throttle:60,1');
     Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
     Route::get('sales/{sale}/pdf', [SaleController::class, 'pdf'])->name('sales.pdf');
+    // Imprime el comprobante directo en la ticketera (ESC/POS)
+    Route::post('sales/{sale}/print', [SaleController::class, 'print'])->name('sales.print')->middleware('throttle:30,1');
 
     // ---- Solo administrador y encargado ----
     Route::middleware('role:admin,manager')->group(function () {
+        Route::post('sales/{sale}/credit-notes', [CreditNoteController::class, 'store'])->name('credit-notes.store')->middleware('throttle:20,1');
+        Route::post('credit-notes/{creditNote}/resend', [CreditNoteController::class, 'resend'])->name('credit-notes.resend');
+        Route::get('credit-notes/{creditNote}/pdf', [CreditNoteController::class, 'pdf'])->name('credit-notes.pdf');
+        Route::delete('customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
         Route::post('sales/{sale}/void', [SaleController::class, 'void'])->name('sales.void');
         Route::post('sales/{sale}/resend', [SaleController::class, 'resend'])->name('sales.resend');
-
+        Route::get('products/next-barcode', [BarcodeController::class, 'next'])
+    ->name('products.next-barcode')
+    ->middleware('throttle:60,1');
         Route::resource('products', ProductController::class)->except('show');
+        // Registro rápido desde la caja: crea o completa un producto (precio, unidad, IGV)
+        Route::post('pos/products/quick-save', [PosProductController::class, 'quickSave'])
+            ->name('pos.products.quick-save')
+            ->middleware('throttle:60,1');
+
         Route::resource('categories', CategoryController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('suppliers', SupplierController::class)->except('show');
 
@@ -66,18 +90,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('inventory/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');
         Route::get('inventory/{product}/kardex', [InventoryController::class, 'kardex'])->name('inventory.kardex');
 
+        // Etiquetas de código de barras (rollo o A4)
+        Route::get('labels', [LabelController::class, 'index'])->name('labels.index');
+        Route::get('labels/search', [LabelController::class, 'search'])->name('labels.search');
+        Route::post('labels/pdf', [LabelController::class, 'pdf'])->name('labels.pdf')->middleware('throttle:30,1');
+Route::post('labels/print', [LabelController::class, 'print'])->name('labels.print')->middleware('throttle:30,1');
+
         Route::get('reports/sales', [ReportController::class, 'sales'])->name('reports.sales');
         Route::get('reports/sales.csv', [ReportController::class, 'salesCsv'])->name('reports.sales.csv');
 
         Route::get('reports/assistant', [AssistantController::class, 'index'])->name('assistant.index');
         Route::post('reports/assistant', [AssistantController::class, 'ask'])->name('assistant.ask')->middleware('throttle:20,1');
+        // Descarga de los informes que genera el asistente: enlace firmado, con vencimiento y solo para quien lo pidió
+        Route::get('reports/assistant/export/{file}', [AssistantExportController::class, 'download'])
+            ->name('assistant.export')
+            ->middleware('signed');
     });
 
     // ---- Solo administrador ----
     Route::middleware('role:admin')->group(function () {
+        Route::post('credit-notes/{creditNote}/confirm', [CreditNoteController::class, 'confirm'])->name('credit-notes.confirm');
+        Route::post('sales/{sale}/confirm-sunat', [SaleController::class, 'confirmSunat'])->name('sales.confirm-sunat');
         Route::get('settings/company', [CompanyController::class, 'edit'])->name('company.edit');
         Route::put('settings/company', [CompanyController::class, 'update'])->name('company.update');
-
+        Route::get('settings/reset', [SystemResetController::class, 'edit'])->name('system.reset.edit');
+Route::post('settings/reset', [SystemResetController::class, 'reset'])->name('system.reset')->middleware('throttle:5,1');
+Route::get('settings/printer', [PrinterSettingsController::class, 'edit'])->name('printer.edit');
+Route::post('settings/printer', [PrinterSettingsController::class, 'update'])->name('printer.update');
+Route::post('settings/printer/test', [PrinterSettingsController::class, 'test'])->name('printer.test')->middleware('throttle:10,1');
         Route::get('settings/assistant', [AiSettingsController::class, 'edit'])->name('assistant.settings.edit');
         Route::put('settings/assistant', [AiSettingsController::class, 'update'])->name('assistant.settings.update');
         Route::post('settings/assistant/test', [AiSettingsController::class, 'test'])->name('assistant.settings.test')->middleware('throttle:10,1');

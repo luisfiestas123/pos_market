@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\SunatVoidRequest;
 use App\Models\User;
 use DateTime;
+use Greenter\Model\Company\Company;
 use Greenter\Model\Summary\Summary;
 use Greenter\Model\Summary\SummaryDetail;
 use Greenter\Model\Voided\Voided;
@@ -40,6 +41,9 @@ class SunatVoidService
         }
         if ($sale->voidRequests()->whereIn('status', ['pending', 'sent', 'error'])->exists()) {
             throw new SaleException('Ya hay una anulación en proceso para este comprobante.');
+        }
+        if ($sale->creditNotes()->where('status', '!=', 'rejected')->exists()) {
+            throw new SaleException('Este comprobante ya tiene una nota de crédito.');
         }
         if (abs($sale->issue_date->diffInDays(today())) > self::MAX_DAYS) {
             throw new SaleException('Pasó el plazo para dar de baja este comprobante; corresponde emitir una nota de crédito.');
@@ -93,25 +97,7 @@ class SunatVoidService
                 ->setCompany($emitter)
                 ->setDetails([$detail]);
         } else {
-            $c = $sale->customer;
-            $detail = (new SummaryDetail())
-                ->setTipoDoc($sale->document_type->sunatCode())
-                ->setSerieNro($sale->series.'-'.$sale->number)
-                ->setEstado('3') // 1 = adicionar, 2 = modificar, 3 = anular
-                ->setClienteTipo($c->doc_type)
-                ->setClienteNro($c->doc_number ?: '-')
-                ->setTotal((float) $sale->total)
-                ->setMtoOperGravadas((float) $sale->taxable_amount)
-                ->setMtoOperExoneradas((float) $sale->exonerated_amount)
-                ->setMtoOperInafectas((float) $sale->unaffected_amount)
-                ->setMtoIGV((float) $sale->igv_amount);
-
-            $document = (new Summary())
-                ->setFecGeneracion($issued)
-                ->setFecResumen($sent)
-                ->setCorrelativo((string) $req->correlative)
-                ->setCompany($emitter)
-                ->setDetails([$detail]);
+            $document = $this->buildSummary($sale, $req, $emitter);
         }
 
         $req->increment('attempts');
@@ -136,6 +122,34 @@ class SunatVoidService
             'message' => Str::limit($error->getMessage(), 500, ''),
         ]);
         $this->log($sale, (string) $error->getCode(), $error->getMessage(), false);
+    }
+
+    /** Resumen diario que da de baja (estado 3) una boleta. Incluye la tasa del IGV por línea (regla SUNAT 2992). */
+    public function buildSummary(Sale $sale, SunatVoidRequest $req, Company $emitter): Summary
+    {
+        $c = $sale->customer;
+        $issued = new DateTime($sale->issue_date->format('Y-m-d'));
+        $sent = new DateTime($req->send_date->format('Y-m-d'));
+
+        $detail = (new SummaryDetail())
+            ->setTipoDoc($sale->document_type->sunatCode())
+            ->setSerieNro($sale->series.'-'.$sale->number)
+            ->setEstado('3') // 1 = adicionar, 2 = modificar, 3 = anular
+            ->setClienteTipo($c->doc_type)
+            ->setClienteNro($c->doc_number ?: '-')
+            ->setTotal((float) $sale->total)
+            ->setMtoOperGravadas((float) $sale->taxable_amount)
+            ->setMtoOperExoneradas((float) $sale->exonerated_amount)
+            ->setMtoOperInafectas((float) $sale->unaffected_amount)
+            ->setMtoIGV((float) $sale->igv_amount)
+            ->setPorcentajeIgv((float) $sale->branch->company->igv_rate);
+
+        return (new Summary())
+            ->setFecGeneracion($issued)
+            ->setFecResumen($sent)
+            ->setCorrelativo((string) $req->correlative)
+            ->setCompany($emitter)
+            ->setDetails([$detail]);
     }
 
     /** Paso 2: consulta el ticket. Si SUNAT acepta, se anula la venta y se devuelve el stock. */

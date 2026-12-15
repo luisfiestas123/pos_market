@@ -5,8 +5,11 @@ namespace App\Services\Assistant\Providers;
 use App\Services\Assistant\AiConfig;
 use App\Services\Assistant\AiProviderException;
 use App\Services\Assistant\AiResponse;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
 
 /** Sirve para cualquier servicio con API estilo OpenAI (/chat/completions). */
 class OpenAiCompatibleProvider implements AiProvider
@@ -37,11 +40,29 @@ class OpenAiCompatibleProvider implements AiProvider
             $headers['Authorization'] = 'Bearer '.$this->config->apiKey;
         }
 
-        $response = Http::withHeaders($headers)->acceptJson()->timeout($this->config->timeout)
+        $response = Http::withHeaders($headers)
+            ->acceptJson()
+            ->connectTimeout(min(10, max(3, $this->config->timeout)))
+            ->timeout($this->config->timeout)
+            ->retry(2, 500, function (Throwable $e, $request) {
+                if ($e instanceof ConnectionException) {
+                    return true;
+                }
+                if ($request instanceof Response || (property_exists($e, 'response') && $e->response instanceof Response)) {
+                    $status = $e->response->status();
+
+                    return in_array($status, [429, 500, 502, 503, 504], true);
+                }
+
+                return false;
+            }, throw: false)
             ->post(rtrim($this->config->baseUrl, '/').'/chat/completions', $payload);
 
         if ($response->failed()) {
-            throw new AiProviderException('HTTP '.$response->status().': '.Str::limit($response->body(), 300), $response->status());
+            throw new AiProviderException(
+                'HTTP '.$response->status().': '.Str::limit($response->body(), 300),
+                $response->status(),
+            );
         }
 
         $message = $response->json('choices.0.message') ?? [];
@@ -52,11 +73,16 @@ class OpenAiCompatibleProvider implements AiProvider
         }
         $text = trim((string) preg_replace('#<think>.*?</think>#s', '', (string) $text)); // modelos de razonamiento
 
-        $calls = collect($message['tool_calls'] ?? [])->map(fn ($c) => [
-            'id' => $c['id'] ?? Str::random(12),
-            'name' => $c['function']['name'] ?? '',
-            'input' => (array) (json_decode($c['function']['arguments'] ?? '{}', true) ?: []),
-        ])->filter(fn ($c) => $c['name'] !== '')->values()->all();
+        $calls = collect($message['tool_calls'] ?? [])->map(function ($c) {
+            $rawArgs = $c['function']['arguments'] ?? '{}';
+            $input = is_array($rawArgs) ? $rawArgs : (json_decode((string) $rawArgs, true) ?: []);
+
+            return [
+                'id' => $c['id'] ?? Str::random(12),
+                'name' => $c['function']['name'] ?? '',
+                'input' => (array) $input,
+            ];
+        })->filter(fn ($c) => $c['name'] !== '')->values()->all();
 
         return new AiResponse($text, $calls);
     }

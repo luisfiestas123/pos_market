@@ -6,21 +6,30 @@
             <div class="mb-3 flex flex-wrap gap-3">
                 <a target="_blank" href="{{ route('sales.pdf', $sale) }}" class="rounded bg-indigo-600 px-3 py-1 text-white">PDF</a>
                 <a target="_blank" href="{{ route('sales.pdf', [$sale, 'format' => 'ticket']) }}" class="rounded bg-gray-700 px-3 py-1 text-white">Ticket 80 mm</a>
+                <form method="POST" action="{{ route('sales.print', $sale) }}">@csrf<button class="rounded bg-green-600 px-3 py-1 text-white">Imprimir en ticketera</button></form>
                 @if (in_array(auth()->user()->role->value, ['admin', 'manager']))
                     @if (in_array($sale->sunat_status->value, ['pending', 'error']))
-                        <form method="POST" action="{{ route('sales.resend', $sale) }}">@csrf<button class="rounded bg-yellow-500 px-3 py-1 text-white">Reenviar a SUNAT</button></form>
-                    @endif
+                        <form method="POST" action="{{ route('sales.resend', $sale) }}">@csrf<button class="rounded bg-yellow-500 px-3 py-1 text-white">Reenviar a SUNAT</button></form>                    @endif
                 @endif
             </div>
             <p><b>Cliente:</b> {{ $sale->customer?->name }} {{ $sale->customer?->doc_number }}</p>
+            @if ($sale->discount_amount > 0)
+                <p class="my-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <b>Venta con descuento</b> aplicado por {{ $sale->user->name }}@if ($sale->discount_reason) · Motivo: {{ $sale->discount_reason }}@endif
+                </p>
+            @endif
             <p><b>Fecha:</b> {{ $sale->issue_date->format('d/m/Y') }} {{ $sale->issue_time }} · <b>Cajero:</b> {{ $sale->user->name }}</p>
             <table class="my-4 w-full text-sm">
                 <thead class="text-left"><tr><th>Descripción</th><th class="text-right">Cant.</th><th class="text-right">P. unit.</th><th class="text-right">Total</th></tr></thead>
                 <tbody>@foreach ($sale->items as $i)
-                    <tr class="border-t"><td class="py-1">{{ $i->description }}</td><td class="text-right">{{ $i->quantity + 0 }}</td><td class="text-right">{{ number_format($i->unit_price, 2) }}</td><td class="text-right">{{ number_format($i->total, 2) }}</td></tr>
+                    <tr class="border-t"><td class="py-1">{{ $i->description }}</td><td class="text-right">{{ $i->quantity + 0 }}</td><td class="text-right">{{ number_format($i->unit_price, 2) }}</td><td class="text-right">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
                 @endforeach</tbody>
             </table>
             <div class="text-right text-sm">
+                @if ($sale->discount_amount > 0)
+                    <p>Subtotal: S/ {{ number_format($sale->subtotal_before_discount, 2) }}</p>
+                    <p class="font-medium text-red-700">Descuento{{ $sale->discount_type === 'percent' ? ' ('.($sale->discount_value + 0).'%)' : '' }}: - S/ {{ number_format($sale->discount_amount, 2) }}</p>
+                @endif
                 @if ($sale->taxable_amount > 0)<p>Op. gravadas: S/ {{ number_format($sale->taxable_amount, 2) }}</p>@endif
                 @if ($sale->exonerated_amount > 0)<p>Op. exoneradas: S/ {{ number_format($sale->exonerated_amount, 2) }}</p>@endif
                 @if ($sale->unaffected_amount > 0)<p>Op. inafectas: S/ {{ number_format($sale->unaffected_amount, 2) }}</p>@endif
@@ -52,6 +61,20 @@
                     <div class="text-xs text-gray-500">Motivo: {{ $r->reason }}</div>
                 </div>
             @endforeach
+        </div>
+        @endif
+
+        @include('credit-notes.panel')
+
+        @if ($sale->status === 'completed' && $sale->sunat_status->value === 'error' && auth()->user()->isAdmin())
+        <div class="mb-4 rounded bg-yellow-50 p-4 text-sm shadow">
+            <h3 class="mb-1 font-semibold">¿Ya lo verificaste en SUNAT?</h3>
+            <p class="mb-3">Primero usa «Reenviar». Si el error continúa, busca el comprobante en la consulta de validez de SUNAT y registra lo que aparece.</p>
+            <form method="POST" action="{{ route('sales.confirm-sunat', $sale) }}" class="flex flex-wrap gap-2" onsubmit="return confirm('¿Confirmas que lo verificaste en SUNAT? Esto cambia el estado del comprobante.')">
+                @csrf
+                <button name="result" value="accepted" class="rounded bg-green-700 px-4 py-2 text-white">Figura aceptado</button>
+                <button name="result" value="not_found" class="rounded bg-gray-700 px-4 py-2 text-white">No existe en SUNAT</button>
+            </form>
         </div>
         @endif
 

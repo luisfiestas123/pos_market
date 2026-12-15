@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\DocumentType;
 use App\Enums\SunatStatus;
+use App\Enums\UserRole;
 use App\Exceptions\SaleException;
 use App\Jobs\SendSaleToSunat;
 use App\Models\Customer;
@@ -36,7 +37,12 @@ class SaleService
             $customer = $this->resolveCustomer($data['customer_id'] ?? null);
             $igvRate = (float) ($user->branch->company->igv_rate ?? 18);
 
-            $calc = $this->calculate($data['items'], $igvRate);
+            $calc = $this->calculate(
+                $data['items'], $igvRate,
+                $data['discount_type'] ?? null,
+                isset($data['discount_value']) ? (float) $data['discount_value'] : null,
+            );
+            $this->assertDiscountAllowed($user, $calc['discount'], $calc['total']);
             $this->assertDocumentRules($type, $customer, $calc['total']);
             $pay = $this->normalizePayments($data['payments'], $calc['total']);
             $payments = $pay['payments'];
@@ -61,6 +67,10 @@ class SaleService
                 'taxable_amount' => $calc['taxable'],
                 'exonerated_amount' => $calc['exonerated'],
                 'unaffected_amount' => $calc['unaffected'],
+                'discount_amount' => $calc['discount'],
+                'discount_type' => $calc['discount'] > 0 ? $data['discount_type'] : null,
+                'discount_value' => $calc['discount'] > 0 ? round((float) $data['discount_value'], 2) : null,
+                'discount_reason' => $calc['discount'] > 0 ? (filled($data['discount_reason'] ?? null) ? trim($data['discount_reason']) : null) : null,
                 'igv_amount' => $calc['igv'],
                 'total' => $calc['total'],
                 'paid_amount' => $calc['total'],
@@ -102,23 +112,38 @@ class SaleService
     /** Anula una venta. Los comprobantes ya aceptados por SUNAT requieren baja o nota de crédito (fase 4). */
     public function void(Sale $sale, User $user, string $reason): Sale
     {
-        if ($sale->status === 'voided') {
-            throw new SaleException('La venta ya está anulada.');
-        }
-        if ($sale->sunat_status === SunatStatus::Accepted) {
-            throw new SaleException('Este comprobante ya fue aceptado por SUNAT: debe anularse mediante una solicitud de baja ante SUNAT.');
-        }
-        if ($sale->sunat_status === SunatStatus::Pending && $sale->send_attempts > 0) {
-            throw new SaleException('El comprobante está en proceso de envío a SUNAT; espera su resultado antes de anular.');
-        }
+        return DB::transaction(function () use ($sale, $user, $reason) {
+            // Se relee con bloqueo: el estado pudo cambiar desde que se abrió la pantalla (doble clic, respuesta de SUNAT)
+            $sale = Sale::whereKey($sale->getKey())->lockForUpdate()->firstOrFail();
 
-        return $this->applyVoid($sale, $user->id, $reason);
+            if ($sale->status === 'voided') {
+                throw new SaleException('La venta ya está anulada.');
+            }
+            if ($sale->sunat_status === SunatStatus::Accepted) {
+                throw new SaleException('Este comprobante ya fue aceptado por SUNAT: debe anularse mediante una solicitud de baja ante SUNAT.');
+            }
+            if ($sale->sunat_status === SunatStatus::Pending && $sale->send_attempts > 0) {
+                throw new SaleException('El comprobante está en proceso de envío a SUNAT; espera su resultado antes de anular.');
+            }
+            // Un error de conexión no prueba que SUNAT no lo haya recibido: anularlo aquí podría dejarlo vigente allá
+            if ($sale->sunat_status === SunatStatus::Error) {
+                throw new SaleException('El envío a SUNAT terminó con error y SUNAT pudo haber recibido el comprobante. Reenvíalo o verifica su estado en SUNAT antes de anular.');
+            }
+
+            return $this->applyVoid($sale, $user->id, $reason);
+        });
     }
 
     /** Devuelve el stock y marca la venta como anulada (sin validaciones SUNAT). */
     public function applyVoid(Sale $sale, ?int $userId, string $reason): Sale
     {
         return DB::transaction(function () use ($sale, $userId, $reason) {
+            // Idempotente: baja y nota de crédito no pueden devolver el stock dos veces
+            $sale = Sale::whereKey($sale->getKey())->lockForUpdate()->firstOrFail();
+            if ($sale->status === 'voided') {
+                return $sale;
+            }
+
             foreach ($sale->items()->with('product')->get() as $item) {
                 if ($item->product && $item->product->track_stock) {
                     $this->inventory->increase(
@@ -145,17 +170,17 @@ class SaleService
         );
     }
 
-    /** @return array{lines:array<int,array<string,mixed>>,taxable:float,exonerated:float,unaffected:float,igv:float,total:float} */
-    private function calculate(array $items, float $igvRate): array
+    /** @return array{lines:array<int,array<string,mixed>>,taxable:float,exonerated:float,unaffected:float,igv:float,total:float,discount:float} */
+    private function calculate(array $items, float $igvRate, ?string $discountType = null, ?float $discountValue = null): array
     {
         $products = Product::active()
             ->whereIn('id', collect($items)->pluck('product_id')->unique())
             ->get()->keyBy('id');
 
         $factor = 1 + $igvRate / 100;
-        $taxable = $exonerated = $unaffected = $igvTotal = 0.0;
-        $lines = [];
 
+        // 1) Importe de cada línea a precio de lista (el precio siempre sale de la BD)
+        $rows = [];
         foreach ($items as $row) {
             $product = $products[$row['product_id']]
                 ?? throw new SaleException('Un producto del carrito ya no está disponible.');
@@ -169,18 +194,36 @@ class SaleService
                 throw new SaleException("{$product->name} se vende por unidad: la cantidad debe ser un número entero.");
             }
 
-            $unitPrice = (float) $product->sale_price; // el precio siempre sale de la BD
-            $lineTotal = round($qty * $unitPrice, 2);
+            $unitPrice = (float) $product->sale_price;
+            $rows[] = ['product' => $product, 'qty' => $qty, 'unit_price' => $unitPrice, 'gross' => round($qty * $unitPrice, 2)];
+        }
+
+        // 2) Descuento de la venta, repartido entre las líneas
+        $discount = $this->discountAmount($discountType, $discountValue, round(array_sum(array_column($rows, 'gross')), 2));
+        $shares = $this->distribute($discount, array_column($rows, 'gross'));
+
+        // 3) Base e IGV de cada línea sobre su importe ya con descuento
+        $taxable = $exonerated = $unaffected = $igvTotal = 0.0;
+        $lines = [];
+
+        foreach ($rows as $i => $r) {
+            $product = $r['product'];
+            $unitPrice = $r['unit_price'];
+            $lineDiscount = $shares[$i];                       // con IGV incluido
+            $lineTotal = round($r['gross'] - $lineDiscount, 2); // lo que paga el cliente por la línea
 
             if ($product->igv_affectation === '10') {
+                $baseBefore = round($r['gross'] / $factor, 2);
                 $base = round($lineTotal / $factor, 2);
                 $igv = round($lineTotal - $base, 2);
                 $unitValue = round($unitPrice / $factor, 4);
+                $discountBase = round($baseBefore - $base, 2); // descuento sin IGV (el que va al XML de SUNAT)
                 $taxable += $base;
             } else {
                 $base = $lineTotal;
                 $igv = 0.0;
                 $unitValue = $unitPrice;
+                $discountBase = $lineDiscount;
                 $product->igv_affectation === '20' ? $exonerated += $base : $unaffected += $base;
             }
             $igvTotal += $igv;
@@ -191,11 +234,11 @@ class SaleService
                 'description' => $product->name,
                 'unit_code' => $product->unit_code,
                 'igv_affectation' => $product->igv_affectation,
-                'quantity' => $qty,
+                'quantity' => $r['qty'],
                 'unit_price' => $unitPrice,
                 'unit_value' => $unitValue,
                 'unit_cost' => (float) $product->cost_price,
-                'discount' => 0,
+                'discount' => $discountBase,
                 'taxable_base' => $base,
                 'igv' => $igv,
                 'total' => $lineTotal,
@@ -209,7 +252,87 @@ class SaleService
             'unaffected' => round($unaffected, 2),
             'igv' => round($igvTotal, 2),
             'total' => round($taxable + $exonerated + $unaffected + $igvTotal, 2),
+            'discount' => $discount,
         ];
+    }
+
+    /** Importe del descuento (con IGV incluido). 0 si no hay. Debe ser menor al total de la venta. */
+    private function discountAmount(?string $type, ?float $value, float $gross): float
+    {
+        if ($type === null || $value === null || $value <= 0) {
+            return 0.0;
+        }
+
+        $amount = match ($type) {
+            'amount' => round($value, 2),
+            'percent' => $value < 100
+                ? round($gross * $value / 100, 2)
+                : throw new SaleException('El descuento en porcentaje debe ser menor a 100%.'),
+            default => throw new SaleException('Tipo de descuento no válido.'),
+        };
+
+        if ($amount <= 0) {
+            return 0.0;
+        }
+        if ($amount >= $gross) {
+            throw new SaleException(sprintf('El descuento (S/ %.2f) debe ser menor al total de la venta (S/ %.2f).', $amount, $gross));
+        }
+
+        return $amount;
+    }
+
+    /**
+     * Reparte el descuento entre las líneas en proporción a su importe, en centavos exactos
+     * (método del mayor resto): la suma siempre es igual al descuento y ninguna línea queda en negativo.
+     *
+     * @param  array<int,float>  $grosses
+     * @return array<int,float>
+     */
+    private function distribute(float $discount, array $grosses): array
+    {
+        if ($discount <= 0) {
+            return array_fill(0, count($grosses), 0.0);
+        }
+
+        $cents = array_map(fn ($g) => (int) round($g * 100), $grosses);
+        $totalCents = array_sum($cents);
+        $discountCents = (int) round($discount * 100);
+
+        $base = $remainders = [];
+        foreach ($cents as $i => $c) {
+            $exact = $discountCents * $c / $totalCents;
+            $base[$i] = (int) floor($exact);
+            $remainders[$i] = $exact - $base[$i];
+        }
+
+        $left = $discountCents - array_sum($base);
+        arsort($remainders);
+        foreach (array_keys($remainders) as $i) {
+            if ($left <= 0) {
+                break;
+            }
+            $base[$i]++;
+            $left--;
+        }
+
+        ksort($base);
+
+        return array_map(fn ($c) => $c / 100, $base);
+    }
+
+    /** Tope de descuento del cajero (CASHIER_MAX_DISCOUNT_PERCENT). */
+    private function assertDiscountAllowed(User $user, float $discount, float $total): void
+    {
+        $limit = config('casamarket.cashier_max_discount_percent');
+
+        if ($discount <= 0 || blank($limit) || $user->role !== UserRole::Cashier) {
+            return;
+        }
+
+        $max = round(($total + $discount) * (float) $limit / 100, 2);
+        if ($discount > $max) {
+            throw new SaleException(sprintf('El descuento supera el máximo para cajeros (%s%%: S/ %.2f en esta venta). Pide a un encargado que registre la venta.', (float) $limit, $max));
+        }
     }
 
     private function assertDocumentRules(DocumentType $type, Customer $customer, float $total): void

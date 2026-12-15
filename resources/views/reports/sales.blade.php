@@ -17,6 +17,22 @@
             <div class="rounded bg-white p-4 shadow"><div class="text-sm text-gray-500">Utilidad bruta (ref.)</div><div class="text-2xl font-bold text-green-700">S/ {{ number_format($profit, 2) }}</div></div>
         </div>
 
+        <div class="rounded bg-white p-4 shadow">
+            <h3 class="mb-2 font-semibold">Descuentos otorgados</h3>
+            @if ($discounts->count > 0)
+                <p class="mb-2 text-sm text-gray-600"><b>{{ $discounts->count }}</b> ventas con descuento por un total de <b class="text-amber-700">S/ {{ number_format($discounts->total, 2) }}</b>.</p>
+                <table class="w-full text-sm">
+                    <thead class="text-left"><tr><th>Usuario</th><th class="text-right">Ventas con descuento</th><th class="text-right">Importe sin descuento</th><th class="text-right">Descuento total</th></tr></thead>
+                    <tbody>@foreach ($discountsByUser as $u)
+                        <tr class="border-t"><td class="py-1">{{ $u->name }}</td><td class="text-right">{{ $u->count }}</td><td class="text-right">{{ number_format($u->gross, 2) }}</td><td class="text-right text-amber-700">{{ number_format($u->total, 2) }}</td></tr>
+                    @endforeach</tbody>
+                </table>
+                <a href="{{ route('sales.index', ['from' => $from, 'to' => $to, 'discount' => 1]) }}" class="mt-2 inline-block text-sm text-indigo-600">Ver estas ventas</a>
+            @else
+                <p class="text-sm text-gray-500">No hubo ventas con descuento en el rango.</p>
+            @endif
+        </div>
+
         <div class="grid gap-4 lg:grid-cols-2">
             <div class="rounded bg-white p-4 shadow">
                 <h3 class="mb-2 font-semibold">Por día</h3>

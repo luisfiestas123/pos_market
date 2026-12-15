@@ -48,6 +48,9 @@ class SalesAnalytics
             ->whereBetween('issue_date', [$from, $to])
             ->selectRaw('COUNT(*) as c, COALESCE(SUM(total),0) as total')->first();
 
+        $d = $this->completed($from, $to)->where('discount_amount', '>', 0)
+            ->selectRaw('COUNT(*) as c, COALESCE(SUM(discount_amount),0) as total')->first();
+
         $profit = (float) $this->items($from, $to)
             ->selectRaw('COALESCE(SUM('.self::PROFIT.'),0) as profit', [$this->factor])->value('profit');
 
@@ -60,6 +63,8 @@ class SalesAnalytics
             'igv_pen' => round((float) $t->igv, 2),
             'average_ticket_pen' => $count ? round($total / $count, 2) : 0.0,
             'estimated_gross_profit_pen' => round($profit, 2),
+            'sales_with_discount_count' => (int) $d->c,
+            'discounts_total_pen' => round((float) $d->total, 2),
             'voided_count' => (int) $v->c,
             'voided_total_pen' => round((float) $v->total, 2),
         ];
@@ -130,7 +135,12 @@ class SalesAnalytics
             ->whereBetween('sales.issue_date', [$from, $to])
             ->selectRaw('sale_payments.method, COUNT(*) as payments, SUM(sale_payments.amount) as total')
             ->groupBy('sale_payments.method')->orderByDesc('total')->get()
-            ->map(fn ($r) => ['method' => $names[$r->method] ?? $r->method, 'payments' => (int) $r->payments, 'total_pen' => round((float) $r->total, 2)])
+            ->map(function ($r) use ($names) {
+                // SalePayment convierte "method" en enum: hay que tomar su valor antes de usarlo como clave
+                $method = $r->method instanceof \BackedEnum ? $r->method->value : (string) $r->method;
+
+                return ['method' => $names[$method] ?? $method, 'payments' => (int) $r->payments, 'total_pen' => round((float) $r->total, 2)];
+            })
             ->all();
     }
 

@@ -5,8 +5,11 @@ namespace App\Services\Assistant\Providers;
 use App\Services\Assistant\AiConfig;
 use App\Services\Assistant\AiProviderException;
 use App\Services\Assistant\AiResponse;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
 
 class AnthropicProvider implements AiProvider
 {
@@ -32,11 +35,29 @@ class AnthropicProvider implements AiProvider
             'anthropic-version' => (string) config('assistant.anthropic_version'),
         ];
 
-        $response = Http::withHeaders($headers)->acceptJson()->timeout($this->config->timeout)
+        $response = Http::withHeaders($headers)
+            ->acceptJson()
+            ->connectTimeout(min(10, max(3, $this->config->timeout)))
+            ->timeout($this->config->timeout)
+            ->retry(2, 500, function (Throwable $e, $request) {
+                if ($e instanceof ConnectionException) {
+                    return true;
+                }
+                if ($request instanceof Response || (property_exists($e, 'response') && $e->response instanceof Response)) {
+                    $status = $e->response->status();
+
+                    return in_array($status, [429, 500, 502, 503, 529], true);
+                }
+
+                return false;
+            }, throw: false)
             ->post(rtrim($this->config->baseUrl, '/').'/messages', $payload);
 
         if ($response->failed()) {
-            throw new AiProviderException('HTTP '.$response->status().': '.Str::limit($response->body(), 300), $response->status());
+            throw new AiProviderException(
+                'HTTP '.$response->status().': '.Str::limit($response->body(), 300),
+                $response->status(),
+            );
         }
 
         $blocks = collect($response->json('content') ?? []);

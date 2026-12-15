@@ -214,6 +214,35 @@ class SaleServiceTest extends TestCase
         app(SaleService::class)->void($sale->fresh(), $this->user, 'Prueba');
     }
 
+    public function test_document_with_sending_error_cannot_be_voided_locally(): void
+    {
+        $sale = $this->sale('boleta', [['product_id' => $this->taxed->id, 'quantity' => 1]], [['method' => 'cash', 'amount' => 11.80]]);
+        $sale->update(['sunat_status' => SunatStatus::Error]);
+
+        try {
+            app(SaleService::class)->void($sale->fresh(), $this->user, 'Prueba');
+            $this->fail('Se esperaba que la anulación fuera rechazada.');
+        } catch (SaleException) {
+            $this->assertSame('completed', $sale->fresh()->status);
+            $this->assertEquals(9.0, $this->stockOf($this->taxed));
+        }
+    }
+
+    public function test_voiding_twice_with_stale_data_restores_stock_only_once(): void
+    {
+        $sale = $this->sale('ticket', [['product_id' => $this->taxed->id, 'quantity' => 3]], [['method' => 'cash', 'amount' => 35.40]]);
+        $first = $sale->fresh();
+        $second = $sale->fresh();
+
+        app(SaleService::class)->void($first, $this->user, 'Prueba');
+        try {
+            app(SaleService::class)->void($second, $this->user, 'Prueba');
+            $this->fail('Se esperaba que la segunda anulación fuera rechazada.');
+        } catch (SaleException) {
+            $this->assertEquals(10.0, $this->stockOf($this->taxed));
+        }
+    }
+
     // ---- Venta por peso (kilogramos) ----
 
     public function test_weight_sale_keeps_decimals_and_decrements_exact_stock(): void

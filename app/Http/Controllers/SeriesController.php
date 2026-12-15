@@ -26,7 +26,7 @@ class SeriesController extends Controller
 
         DB::transaction(function () use ($branchId, $data) {
             // Solo una serie activa por tipo: la nueva reemplaza a la anterior
-            DocumentSeries::where('branch_id', $branchId)->where('document_type', $data['document_type'])->update(['is_active' => false]);
+            $this->deactivate($branchId, $data['document_type'], $data['series']);
 
             DocumentSeries::create([
                 'branch_id' => $branchId,
@@ -45,11 +45,18 @@ class SeriesController extends Controller
         abort_unless($series->branch_id === $request->user()->branch_id, 404);
 
         DB::transaction(function () use ($series) {
-            DocumentSeries::where('branch_id', $series->branch_id)
-                ->where('document_type', $series->document_type)->update(['is_active' => false]);
+            $this->deactivate($series->branch_id, $series->document_type->value, $series->series);
             $series->update(['is_active' => true]);
         });
 
         return back()->with('status', "Serie {$series->series} activada.");
+    }
+
+    /** Una serie activa por tipo. Las notas de crédito llevan dos: una para facturas (F…) y otra para boletas (B…). */
+    private function deactivate(int $branchId, string $type, string $series): void
+    {
+        DocumentSeries::where('branch_id', $branchId)->where('document_type', $type)
+            ->when($type === 'nota_credito', fn ($q) => $q->where('series', 'like', $series[0].'%'))
+            ->update(['is_active' => false]);
     }
 }

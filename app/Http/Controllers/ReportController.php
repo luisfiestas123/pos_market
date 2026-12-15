@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SalePayment;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,20 @@ class ReportController extends Controller
             ->whereBetween('issue_date', [$from, $to]);
 
         $totals = $base()->selectRaw('COUNT(*) as count, COALESCE(SUM(total),0) as total, COALESCE(SUM(igv_amount),0) as igv')->first();
+
+        // Descuentos otorgados en el periodo, en total y por usuario (quién los aplicó)
+        $discounts = $base()->where('discount_amount', '>', 0)
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(discount_amount),0) as total')->first();
+
+        $byUserRows = $base()->where('discount_amount', '>', 0)
+            ->selectRaw('user_id, COUNT(*) as count, SUM(total + discount_amount) as gross, SUM(discount_amount) as total')
+            ->groupBy('user_id')->orderByDesc('total')->get();
+        $names = User::whereIn('id', $byUserRows->pluck('user_id'))->pluck('name', 'id');
+        $discountsByUser = $byUserRows->map(function ($r) use ($names) {
+            $r->name = $names[$r->user_id] ?? '—';
+
+            return $r;
+        });
 
         $daily = $base()->selectRaw('issue_date, COUNT(*) as count, SUM(total) as total, SUM(igv_amount) as igv')
             ->groupBy('issue_date')->orderBy('issue_date')->get();
@@ -52,7 +67,7 @@ class ReportController extends Controller
             ->groupBy('sale_items.product_id', 'sale_items.description')
             ->orderByDesc('total')->limit(10)->get();
 
-        return view('reports.sales', compact('from', 'to', 'totals', 'daily', 'byType', 'byPayment', 'top', 'profit'));
+        return view('reports.sales', compact('from', 'to', 'totals', 'daily', 'byType', 'byPayment', 'top', 'profit', 'discounts', 'discountsByUser'));
     }
 
     /** Registro de ventas en CSV (compatible con Excel). */
@@ -64,7 +79,7 @@ class ReportController extends Controller
         return response()->streamDownload(function () use ($from, $to, $branchId) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM para que Excel lea las tildes
-            fputcsv($out, ['Fecha', 'Tipo', 'Comprobante', 'Doc. cliente', 'Cliente', 'Gravado', 'Exonerado', 'Inafecto', 'IGV', 'Total', 'Estado', 'SUNAT']);
+            fputcsv($out, ['Fecha', 'Tipo', 'Comprobante', 'Doc. cliente', 'Cliente', 'Gravado', 'Exonerado', 'Inafecto', 'IGV', 'Total', 'Estado', 'SUNAT', 'Descuento', 'Motivo del descuento']);
 
             Sale::with('customer')
                 ->where('branch_id', $branchId)->whereBetween('issue_date', [$from, $to])
@@ -76,6 +91,7 @@ class ReportController extends Controller
                             $s->customer?->doc_number, $s->customer?->name,
                             $s->taxable_amount, $s->exonerated_amount, $s->unaffected_amount, $s->igv_amount, $s->total,
                             $s->status === 'voided' ? 'anulada' : 'emitida', $s->sunat_status->value,
+                            $s->discount_amount, $s->discount_reason,
                         ]);
                     }
                 });

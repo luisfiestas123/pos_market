@@ -19,6 +19,9 @@ class StoreSaleRequest extends FormRequest
             'document_type' => ['required', Rule::in(['ticket', 'boleta', 'factura'])],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'discount_type' => ['nullable', Rule::in(['amount', 'percent'])],
+            'discount_value' => ['nullable', 'required_with:discount_type', 'numeric', 'gt:0', 'max:99999'],
+            'discount_reason' => ['nullable', 'string', 'max:200'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
@@ -31,6 +34,6 @@ class StoreSaleRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['items' => 'productos', 'payments' => 'pagos', 'items.*.quantity' => 'cantidad'];
+        return ['items' => 'productos', 'payments' => 'pagos', 'items.*.quantity' => 'cantidad', 'discount_value' => 'descuento', 'discount_reason' => 'motivo del descuento'];
     }
 }

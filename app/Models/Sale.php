@@ -14,7 +14,7 @@ class Sale extends Model
         'branch_id', 'user_id', 'customer_id', 'cash_session_id',
         'document_type', 'series', 'number', 'issue_date', 'issue_time', 'currency',
         'taxable_amount', 'exonerated_amount', 'unaffected_amount',
-        'discount_amount', 'igv_amount', 'total',
+        'discount_amount', 'discount_type', 'discount_value', 'discount_reason', 'igv_amount', 'total',
         'status', 'payment_condition', 'paid_amount', 'received_amount', 'change_amount', 'notes',
         'sunat_status', 'sunat_code', 'sunat_message', 'hash',
         'xml_path', 'cdr_path', 'sent_at', 'send_attempts',
@@ -33,6 +33,7 @@ class Sale extends Model
             'exonerated_amount' => 'decimal:2',
             'unaffected_amount' => 'decimal:2',
             'discount_amount' => 'decimal:2',
+            'discount_value' => 'decimal:2',
             'igv_amount' => 'decimal:2',
             'total' => 'decimal:2',
             'paid_amount' => 'decimal:2',
@@ -53,7 +54,8 @@ class Sale extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        // Incluye clientes eliminados: el comprobante debe poder imprimirse y enviarse a SUNAT igual
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     public function cashSession(): BelongsTo
@@ -79,6 +81,12 @@ class Sale extends Model
     public function voidRequests(): HasMany
     {
         return $this->hasMany(SunatVoidRequest::class)->latest('id');
+    }
+
+    /** Notas de crédito que anulan esta venta (la última primero). */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class)->latest('id');
     }
 
     /** Ej: B001-00000025 */
@@ -114,6 +122,25 @@ class Sale extends Model
         }
 
         return $lines;
+    }
+
+    /** Importe de la venta antes del descuento (lo que suman los productos a su precio). */
+    public function getSubtotalBeforeDiscountAttribute(): float
+    {
+        return round((float) $this->total + (float) $this->discount_amount, 2);
+    }
+
+    /** Último día para enviar el comprobante a SUNAT: factura 3 días calendario, boleta suelta 5. Verifica la norma vigente. */
+    public function isPastSunatDeadline(): bool
+    {
+        $days = $this->document_type === DocumentType::Factura ? 3 : 5;
+
+        return today()->gt($this->issue_date->copy()->addDays($days));
+    }
+
+    public function scopeWithDiscount($query)
+    {
+        return $query->where('discount_amount', '>', 0);
     }
 
     public function scopeCompleted($query)

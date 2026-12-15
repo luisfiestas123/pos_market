@@ -7,6 +7,9 @@ use App\Exceptions\SaleException;
 use App\Http\Requests\StoreSaleRequest;
 use App\Jobs\SendSaleToSunat;
 use App\Models\Sale;
+use App\Models\PrinterSetting;
+use App\Services\Printing\PrinterException;
+use App\Services\Printing\ThermalPrinter;
 use App\Services\ReceiptService;
 use App\Services\SaleService;
 use App\Services\SunatVoidService;
@@ -15,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
 
@@ -32,6 +36,7 @@ class SaleController extends Controller
             ->with('customer', 'user')
             ->when($request->filled('type'), fn ($q) => $q->where('document_type', $request->type))
             ->when($request->filled('sunat'), fn ($q) => $q->where('sunat_status', $request->sunat))
+            ->when($request->boolean('discount'), fn ($q) => $q->withDiscount())
             ->when($request->filled('from'), fn ($q) => $q->whereDate('issue_date', '>=', $request->from))
             ->when($request->filled('to'), fn ($q) => $q->whereDate('issue_date', '<=', $request->to))
             ->latest('id')
@@ -55,6 +60,13 @@ class SaleController extends Controller
             'total' => $sale->total,
             'sunat_status' => $sale->sunat_status->value,
             'pdf_url' => route('sales.pdf', $sale),
+            'print_url' => route('sales.print', $sale),
+            // Si en Ajustes → Impresora está activada la impresión automática, la caja imprime en la ticketera en vez de abrir el PDF
+            'auto_print' => (function () {
+                $setting = PrinterSetting::current();
+
+                return $setting->auto_print_receipt && $setting->isConfigured();
+            })(),
         ], 201);
     }
 
@@ -75,6 +87,24 @@ class SaleController extends Controller
         abort_unless(in_array($format, ['a4', 'ticket'], true), 422);
 
         return $this->receipts->pdf($sale, $format)->stream("{$sale->full_number}.pdf");
+    }
+
+    /** Imprime el comprobante directo en la ticketera (ESC/POS). Responde JSON al POS y redirige desde el detalle. */
+    public function print(Request $request, Sale $sale, ThermalPrinter $printer): JsonResponse|RedirectResponse
+    {
+        $this->authorizeView($request, $sale);
+
+        try {
+            $copies = $printer->printReceipt($sale);
+        } catch (PrinterException $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withErrors($e->getMessage());
+        }
+
+        $message = $copies > 1 ? "Comprobante enviado a la ticketera ({$copies} copias)." : 'Comprobante enviado a la ticketera.';
+
+        return $request->expectsJson() ? response()->json(['message' => $message]) : back()->with('status', $message);
     }
 
     public function void(Request $request, Sale $sale): RedirectResponse
@@ -108,6 +138,35 @@ class SaleController extends Controller
         SendSaleToSunat::dispatch($sale->id);
 
         return back()->with('status', 'Reenvío a SUNAT encolado.');
+    }
+
+    /**
+     * Un administrador registra lo que vio en SUNAT cuando el sistema no puede confirmarlo solo
+     * (boletas cuya respuesta se perdió: SUNAT no ofrece consulta automática para ellas).
+     */
+    public function confirmSunat(Request $request, Sale $sale): RedirectResponse
+    {
+        $this->authorizeView($request, $sale);
+        $data = $request->validate(['result' => ['required', 'in:accepted,not_found']]);
+
+        $accepted = $data['result'] === 'accepted';
+        $message = sprintf('Verificado en SUNAT por %s: %s.', $request->user()->name, $accepted ? 'figura aceptado' : 'no existe');
+
+        $done = DB::transaction(function () use ($sale, $accepted, $message) {
+            $row = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
+            if ($row->status !== 'completed' || $row->sunat_status !== SunatStatus::Error) {
+                return false;
+            }
+            // «No existe» queda como rechazado: no se reintenta y la venta ya se puede anular
+            $row->update(['sunat_status' => $accepted ? SunatStatus::Accepted : SunatStatus::Rejected, 'sunat_message' => $message]);
+            $row->sunatLogs()->create(['action' => 'manual', 'code' => null, 'message' => $message, 'success' => $accepted]);
+
+            return true;
+        });
+
+        return $done
+            ? back()->with('status', $accepted ? 'Comprobante marcado como aceptado.' : 'Comprobante marcado como no registrado. Ya puedes anular la venta y emitirla de nuevo.')
+            : back()->withErrors('Este comprobante ya no está en error: actualiza la página.');
     }
 
     /** Ventas de mi sucursal; el cajero solo ve las suyas. */

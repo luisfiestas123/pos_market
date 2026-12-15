@@ -15,7 +15,9 @@
                     <td>{{ $c->name }}</td><td>{{ $c->phone }}</td>
                     <td class="space-x-2 p-2 text-right">
                         <a class="text-indigo-600" href="{{ route('customers.edit', $c) }}">Editar</a>
+                        @if (in_array(auth()->user()->role->value, ['admin', 'manager']) && ! ($c->doc_type === '0' && ! $c->doc_number))
                         <form class="inline" method="POST" action="{{ route('customers.destroy', $c) }}" onsubmit="return confirm('¿Eliminar?')">@csrf @method('DELETE')<button class="text-red-600">Eliminar</button></form>
+                        @endif
                     </td>
                 </tr>
             @endforeach
