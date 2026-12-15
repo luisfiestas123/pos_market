@@ -40,7 +40,7 @@ class PrinterTransport
     private function windows(string $name, string $data): void
     {
         if (PHP_OS_FAMILY !== 'Windows') {
-            throw new PrinterException('«USB: impresora de Windows» solo funciona cuando CasaMarket corre en Windows (XAMPP). Usa conexión por red o puerto serie.');
+            throw new PrinterException('«USB: impresora de Windows» solo funciona cuando '.config('app.name').' corre en Windows (XAMPP). Usa conexión por red o puerto serie.');
         }
 
         // Acepta "TICKETERA" (esta PC) o una ruta completa "\\OTRA-PC\TICKETERA"

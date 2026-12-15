@@ -1,4 +1,4 @@
-# CasaMarket POS
+# CaserIA: notas de desarrollo
 
 Sistema de punto de venta para bodegas y minimarkets (Perú): Laravel 11/12 + MySQL, arquitectura MVC con capa de servicios,
 ventas con ticket/boleta/factura electrónica (SUNAT vía Greenter), caja, inventario, reportes y asistente de IA con voz.

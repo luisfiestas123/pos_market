@@ -9,3 +9,8 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# No van en el paquete del cliente (git archive)
+/tests export-ignore
+/phpunit.xml export-ignore
+/CASAMARKET-README.md export-ignore

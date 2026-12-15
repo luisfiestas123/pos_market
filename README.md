@@ -1,6 +1,6 @@
-# pos_market
+# CaserIA
 
-Sistema de punto de venta y gestión comercial desarrollado con Laravel para la administración de productos, inventario, ventas y reportes.
+Sistema de punto de venta y gestión comercial desarrollado con Laravel para la administración de productos, inventario, ventas y reportes, con un asistente de IA que responde sobre el negocio.
 
 ## Tecnologías
 

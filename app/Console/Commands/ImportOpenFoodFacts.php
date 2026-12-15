@@ -25,7 +25,7 @@ class ImportOpenFoodFacts extends Command
 
         for ($page = $start; $page <= $end; $page++) {
             $res = Http::timeout(60)
-                ->withHeaders(['User-Agent' => 'CasaMarket-POS/1.0 (tu-correo@dominio.com)'])
+                ->withHeaders(['User-Agent' => 'CaserIA/1.0 (tu-correo@dominio.com)'])
                 ->get('https://world.openfoodfacts.org/api/v2/search', [
                     'countries_tags_en' => 'peru',
                     'fields'            => 'code,product_name,product_name_es,brands,quantity,image_front_url',

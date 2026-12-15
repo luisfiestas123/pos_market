@@ -1,4 +1,4 @@
-# Instalar CasaMarket en un cliente
+# Instalar CaserIA en un cliente
 
 Cada cliente lleva una instalación propia: base de datos, `.env`, `APP_KEY`, certificado y RUC separados.
 **Nunca copies tu carpeta de desarrollo completa:** contiene tu `.env`, certificados, registros y datos.
@@ -8,7 +8,7 @@ Cada cliente lleva una instalación propia: base de datos, `.env`, `APP_KEY`, ce
 Con todo guardado en Git y las pruebas aprobadas:
 
 ```
-git archive --format=zip -o C:\respaldos\casamarket_instalador.zip HEAD
+git archive --format=zip -o C:\respaldos\caseria_instalador.zip HEAD
 ```
 
 Descomprime el zip en una carpeta nueva y, dentro de ella, ejecuta:
@@ -24,11 +24,11 @@ Borra `node_modules`. Esa carpeta es la que se entrega.
 ## 2. Crear la base de datos (en el cliente)
 
 ```sql
-CREATE DATABASE casamarket CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'casamarket'@'localhost' IDENTIFIED BY 'UNA_CLAVE_LARGA';
-CREATE USER 'casamarket'@'127.0.0.1' IDENTIFIED BY 'UNA_CLAVE_LARGA';
-GRANT ALL PRIVILEGES ON casamarket.* TO 'casamarket'@'localhost';
-GRANT ALL PRIVILEGES ON casamarket.* TO 'casamarket'@'127.0.0.1';
+CREATE DATABASE caseria CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'caseria'@'localhost' IDENTIFIED BY 'UNA_CLAVE_LARGA';
+CREATE USER 'caseria'@'127.0.0.1' IDENTIFIED BY 'UNA_CLAVE_LARGA';
+GRANT ALL PRIVILEGES ON caseria.* TO 'caseria'@'localhost';
+GRANT ALL PRIVILEGES ON caseria.* TO 'caseria'@'127.0.0.1';
 ```
 
 En un hosting, la base y el usuario se crean desde su panel.
@@ -61,8 +61,8 @@ Cada vez que cambies el `.env`, repite `php artisan config:cache`.
 
    ```apache
    <VirtualHost *:80>
-       DocumentRoot "C:/casamarket/public"
-       <Directory "C:/casamarket/public">
+       DocumentRoot "C:/caseria/public"
+       <Directory "C:/caseria/public">
            AllowOverride All
            Require all granted
        </Directory>
@@ -71,7 +71,7 @@ Cada vez que cambies el `.env`, repite `php artisan config:cache`.
 
 2. Instala Apache y MySQL como servicios desde el panel de XAMPP, para que arranquen con el equipo.
 3. En PowerShell como administrador: `scripts\instalar-tareas.ps1` (envíos a SUNAT y respaldo diario).
-4. Copia los respaldos de `C:\respaldos\casamarket` fuera del equipo.
+4. Copia los respaldos de `C:\respaldos\caseria` fuera del equipo.
 
 ## 4b. Hosting o VPS
 
@@ -82,7 +82,7 @@ MySQL o MariaDB; HTTPS; acceso SSH; cron cada minuto; y poder apuntar el dominio
 Cron:
 
 ```
-* * * * * cd /ruta/casamarket && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /ruta/caseria && php artisan schedule:run >> /dev/null 2>&1
 ```
 
 `respaldo.ps1` es solo para Windows: en la nube configura los respaldos del proveedor e incluye
@@ -107,8 +107,8 @@ la impresora USB ni la red de la tienda: deja apagada la impresión automática 
 Descomprime el zip del respaldo y cárgalo en una base **nueva**, nunca sobre la real:
 
 ```
-C:\xampp\mysql\bin\mysql.exe -u root -p -e "CREATE DATABASE casamarket_restaurado"
-C:\xampp\mysql\bin\mysql.exe -u root -p casamarket_restaurado -e "source C:/ruta/base_de_datos.sql"
+C:\xampp\mysql\bin\mysql.exe -u root -p -e "CREATE DATABASE caseria_restaurado"
+C:\xampp\mysql\bin\mysql.exe -u root -p caseria_restaurado -e "source C:/ruta/base_de_datos.sql"
 ```
 
 Compara la cantidad de ventas y productos con la base original.

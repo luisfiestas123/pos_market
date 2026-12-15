@@ -36,7 +36,7 @@ class ThermalPrinter
     }
 
     /** Ticket de prueba: comprueba conexión, tildes, código de barras y QR. */
-    public function printTest(?PrinterSetting $s = null, string $store = 'CasaMarket'): void
+    public function printTest(?PrinterSetting $s = null, string $store = 'CaserIA'): void
     {
         $s ??= $this->settings();
         $p = $this->builder($s);
@@ -56,10 +56,10 @@ class ThermalPrinter
             ->barcode('775000000001', 'ean13')
             ->feed(1)
             ->line('Código 128')
-            ->barcode('CASA-0001', 'code128')
+            ->barcode('PRUEBA-01', 'code128')
             ->feed(1)
             ->line('Código QR')
-            ->qr('https://casamarket.test/prueba', 5)
+            ->qr('https://example.com/prueba', 5)
             ->feed(1)
             ->line('Si lees esto completo y centrado,')
             ->line('la impresora está lista.')

@@ -14,7 +14,7 @@
             </div>
         @endif
 
-        <p class="text-sm text-gray-600">CasaMarket manda los tickets y las etiquetas directo a la ticketera (comandos ESC/POS), sin ventana de impresión: sale solo el largo necesario y el papel se corta solo.</p>
+        <p class="text-sm text-gray-600">{{ config('app.name') }} manda los tickets y las etiquetas directo a la ticketera (comandos ESC/POS), sin ventana de impresión: sale solo el largo necesario y el papel se corta solo.</p>
 
         <form method="POST" action="{{ route('printer.update') }}" class="space-y-5 rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
             @csrf
