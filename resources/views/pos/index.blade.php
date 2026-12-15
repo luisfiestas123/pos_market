@@ -458,19 +458,42 @@
                 get wpWeight() { return Math.round((parseFloat(this.wp.weight) || 0) * 1000) / 1000; },
                 get wpTotal() { return this.wp.product ? this.money(this.wpWeight * this.wp.product.price) : 0; },
 
-                async search() {
-                    const params = new URLSearchParams({ q: this.q });
+                // Devuelve true solo si los resultados corresponden a lo que está escrito ahora
+                searchSeq: 0, searchKey: null, searchJob: null,
+                search() {
+                    const key = `${this.cat}|${this.q.trim()}`;
+                    if (this.searchJob && this.searchKey === key) return this.searchJob; // ya se está buscando lo mismo
+                    const id = ++this.searchSeq;
+                    this.searchKey = key;
+                    this.searchJob = this.runSearch(id).finally(() => { if (id === this.searchSeq) this.searchJob = null; });
+                    return this.searchJob;
+                },
+                async runSearch(id) {
+                    const params = new URLSearchParams({ q: this.q.trim() });
                     if (this.cat !== '') params.set('category', this.cat);
-                    const r = await fetch(`{{ route('pos.products') }}?${params}`, { headers: { Accept: 'application/json' } });
-                    this.results = await r.json();
+                    try {
+                        const r = await fetch(`{{ route('pos.products') }}?${params}`, { headers: { Accept: 'application/json' } });
+                        if (!r.ok) throw new Error();
+                        const data = await r.json();
+                        if (id !== this.searchSeq) return false; // llegó tarde: hay una búsqueda más nueva
+                        this.results = data;
+                        return true;
+                    } catch (e) {
+                        if (id === this.searchSeq) this.error = 'No se pudo buscar. Intenta de nuevo.';
+                        return false;
+                    }
                 },
                 setCat(id) { this.cat = id; this.search(); this.$refs.search.focus(); },
-                enter() {
+                async enter() {
                     const code = this.q.trim();
+                    if (!code) return;
                     // Parece un código de barras: se consulta al servidor (el lector escribe más rápido que la búsqueda)
                     if (/^\d{8,14}$/.test(code)) { this.scan(code); return; }
 
-                    const hit = this.results.find(p => p.barcode === this.q || p.code === this.q) || (this.results.length === 1 ? this.results[0] : null);
+                    // Espera la respuesta de lo que está escrito: así nunca agrega un producto de la búsqueda anterior
+                    if (!await this.search() || this.q.trim() !== code) return;
+                    const low = code.toLowerCase();
+                    const hit = this.results.find(p => p.barcode === code || p.code.toLowerCase() === low) || (this.results.length === 1 ? this.results[0] : null);
                     if (hit) { this.add(hit); this.q = ''; this.search(); }
                 },
                 async scan(code) {

@@ -38,6 +38,7 @@ class PosController extends Controller
             ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($request->string('q')->toString())
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->integer('category')))
+            ->bestMatchFirst($request->string('q')->toString())
             ->orderBy('name')
             ->limit(24)
             ->get()

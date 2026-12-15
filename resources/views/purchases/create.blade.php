@@ -75,8 +75,17 @@
                 focus(id) { this.$nextTick(() => document.getElementById(id)?.focus()); },
 
                 // Devuelve false si llegó tarde (ya hay una búsqueda más nueva) o falló
-                async search(row) {
+                search(row) {
                     const term = row.q.trim();
+                    if (row.job && row.jobTerm === term) return row.job; // ya se está buscando lo mismo
+                    row.jobTerm = term;
+                    const job = this.runSearch(row, term);
+                    row.job = job;
+                    job.finally(() => { if (row.jobTerm === term) row.job = null; });
+                    return job;
+                },
+
+                async runSearch(row, term) {
                     const id = ++row.seq;
                     row.message = '';
                     if (!term) { row.results = []; return false; }
@@ -96,9 +105,10 @@
 
                 // Enter (o el lector de códigos): elige la coincidencia exacta, o el único resultado
                 async enter(row) {
-                    if (!await this.search(row)) return;
                     const term = row.q.trim();
-                    const choice = row.results.find(p => p.barcode === term || p.code === term) || (row.results.length === 1 ? row.results[0] : null);
+                    if (!await this.search(row) || row.q.trim() !== term) return;
+                    const low = term.toLowerCase();
+                    const choice = row.results.find(p => p.barcode === term || p.code.toLowerCase() === low) || (row.results.length === 1 ? row.results[0] : null);
                     if (choice) this.pick(row, choice);
                 },
 

@@ -34,6 +34,7 @@ class LabelController extends Controller
         $products = Product::query()
             ->with(['stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($term)
+            ->bestMatchFirst($term)
             ->orderBy('name')
             ->limit(20)
             ->get()

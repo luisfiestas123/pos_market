@@ -70,6 +70,35 @@ class PosCatalogTest extends TestCase
         $this->actingAs($cashier)->getJson(route('pos.products', ['category' => 999]))->assertOk()->assertExactJson([]);
     }
 
+    /** @return array<int,string> */
+    private function found(User $user, string $q): array
+    {
+        return collect($this->actingAs($user)->getJson(route('pos.products', ['q' => $q]))->assertOk()->json())->pluck('name')->all();
+    }
+
+    public function test_search_finds_words_in_any_order(): void
+    {
+        foreach ([
+            'A1' => 'Arroz Costeño 5 kg', 'A2' => 'Arroz Costeño 25 kg', 'A3' => 'Azúcar Rubia 5kg', 'A4' => 'Galleta con Arroz',
+            'D001666-AZU' => 'Kit carenado Bross azul', 'D001666-ROJ' => 'Kit carenado Bross rojo', 'M1' => 'Carenado CRF 250R 2022 rojo',
+            'X50%' => 'Cupón 50% especial',
+        ] as $code => $name) {
+            Product::create(['code' => $code, 'name' => $name, 'sale_price' => 3.50, 'cost_price' => 2, 'igv_affectation' => '10']);
+        }
+        $user = $this->user('cashier');
+
+        $this->assertSame(['Arroz Costeño 5 kg'], $this->found($user, 'costeño arroz 5kg'));   // otro orden, sin espacio y sin traer 25 kg
+        $this->assertSame(['Arroz Costeño 5 kg'], $this->found($user, 'ARROZ COSTENO 5 KG'));  // sin eñe
+        $this->assertSame(['Azúcar Rubia 5kg'], $this->found($user, 'azucar 5 kg'));
+        $this->assertSame(['Kit carenado Bross rojo'], $this->found($user, 'carenado de bross rojo'));
+        $this->assertSame(['Carenado CRF 250R 2022 rojo'], $this->found($user, 'crf250r carenado'));
+        $this->assertCount(2, $this->found($user, 'D001666'));                                 // todos los colores de un modelo
+        $this->assertSame(['Kit carenado Bross azul'], $this->found($user, 'd001666-azu'));
+        $this->assertSame('Galleta con Arroz', collect($this->found($user, 'arroz'))->last()); // primero los que empiezan con «arroz»
+        $this->assertSame([], $this->found($user, 'arroz shampoo'));
+        $this->assertCount(8, $this->found($user, '   '));
+    }
+
     public function test_pos_screen_renders_for_cashier_and_manager(): void
     {
         foreach (['cashier', 'manager'] as $role) {

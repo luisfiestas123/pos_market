@@ -50,13 +50,85 @@ class Product extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * Busca por palabras sueltas, en cualquier orden: «costeño arroz 5kg» encuentra «Arroz Costeño 5 kg».
+     * Cada palabra debe estar en el nombre o al inicio del código. También acepta el código o código de barras exacto.
+     */
     public function scopeSearch($query, ?string $term)
     {
-        return $query->when($term, fn ($q) => $q->where(function ($w) use ($term) {
-            $w->where('name', 'like', "%{$term}%")
-              ->orWhere('code', $term)
-              ->orWhere('barcode', $term);
-        }));
+        $term = trim((string) $term);
+        if ($term === '') {
+            return $query;
+        }
+
+        $name = $this->qualifyColumn('name');
+        $code = $this->qualifyColumn('code');
+
+        return $query->where(function ($w) use ($term, $name, $code) {
+            $w->where($code, $term)
+                ->orWhere($this->qualifyColumn('barcode'), $term)
+                ->orWhere(function ($all) use ($term, $name, $code) {
+                    foreach (self::searchWords($term) as $word) {
+                        $all->where(function ($one) use ($word, $name, $code) {
+                            $pattern = self::numberPattern($word);
+                            $pattern !== null
+                                ? $one->whereRaw("{$name} REGEXP ?", [$pattern])
+                                : $one->where($name, 'like', '%'.addcslashes($word, '%_\\').'%');
+
+                            if (mb_strlen($word) >= 3) {
+                                $one->orWhere($code, 'like', addcslashes($word, '%_\\').'%');
+                            }
+                        });
+                    }
+                });
+        });
+    }
+
+    /** Primero el código exacto, luego los nombres que empiezan con lo escrito y al final el resto. */
+    public function scopeBestMatchFirst($query, ?string $term)
+    {
+        $term = trim((string) $term);
+        if ($term === '') {
+            return $query;
+        }
+
+        $first = self::searchWords($term)[0];
+
+        return $query->orderByRaw(
+            "CASE WHEN {$this->qualifyColumn('barcode')} = ? OR {$this->qualifyColumn('code')} = ? THEN 0
+                  WHEN {$this->qualifyColumn('name')} LIKE ? THEN 1
+                  WHEN {$this->qualifyColumn('name')} LIKE ? THEN 2 ELSE 3 END",
+            [$term, $term, addcslashes($term, '%_\\').'%', addcslashes($first, '%_\\').'%'],
+        );
+    }
+
+    /** Palabras útiles de una búsqueda (sin «de», «con», «la»…, salvo que no haya otra cosa). */
+    public static function searchWords(string $term): array
+    {
+        $words = array_map(fn ($w) => trim($w, '.,;:()«»"'), preg_split('/[\s\/]+/u', $term) ?: []);
+        $words = array_values(array_filter($words, fn ($w) => $w !== ''));
+        $useful = array_values(array_filter(
+            $words,
+            fn ($w) => ! in_array(mb_strtolower($w), ['de', 'del', 'la', 'el', 'los', 'las', 'con', 'para', 'en', 'y'], true),
+        ));
+
+        return array_slice($useful ?: $words ?: [$term], 0, 8);
+    }
+
+    /**
+     * Palabras con números: «5kg» equivale a «5 kg» y no trae «25 kg»; «crf250r» equivale a «CRF 250R».
+     * Devuelve null si la palabra no lleva números.
+     */
+    public static function numberPattern(string $word): ?string
+    {
+        if (! preg_match('/^[\p{L}\d.,]*\d[\p{L}\d.,]*$/u', $word)
+            || ! preg_match_all('/\d+(?:[.,]\d+)*|\p{L}+/u', $word, $parts)) {
+            return null;
+        }
+
+        $pieces = array_map(fn ($p) => preg_replace('/[.,]/', '[.,]', $p), $parts[0]);
+
+        return (ctype_digit($word[0]) ? '(^|[^0-9.,])' : '').implode('[ -]?', $pieces);
     }
 
     public function stockIn(int $branchId): float

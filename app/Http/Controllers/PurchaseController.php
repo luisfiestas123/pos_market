@@ -56,7 +56,7 @@ class PurchaseController extends Controller
 
         return response()->json(Product::active()
             ->search($term)
-            ->orderByRaw('CASE WHEN barcode = ? OR code = ? THEN 0 ELSE 1 END', [$term, $term])
+            ->bestMatchFirst($term)
             ->orderBy('name')
             ->limit(20)
             ->get(['id', 'code', 'barcode', 'name', 'cost_price'])
