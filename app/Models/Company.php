@@ -22,7 +22,18 @@ class Company extends Model
             'sol_password' => 'encrypted',
             'certificate_password' => 'encrypted',
             'igv_rate' => 'decimal:2',
+            'production_since' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Marca permanente del primer paso a producción: bloquea para siempre «Reiniciar datos»
+        static::saving(function (Company $company) {
+            if ($company->sunat_env === 'production') {
+                $company->production_since ??= now();
+            }
+        });
     }
 
     public function branches(): HasMany

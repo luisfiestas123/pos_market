@@ -70,6 +70,24 @@ class SystemResetTest extends TestCase
         $this->assertSame(1, Product::count());
     }
 
+    public function test_reset_is_blocked_forever_once_the_company_reaches_production(): void
+    {
+        $this->seedData();
+        $admin = $this->user('admin');
+        $company = Company::firstOrFail();
+
+        $company->update(['sunat_env' => 'production']);
+        $this->actingAs($admin)->get(route('system.reset.edit'))->assertNotFound();
+        $this->reset($admin)->assertNotFound();
+
+        // Volver a beta no lo desbloquea
+        $company->update(['sunat_env' => 'beta']);
+        $this->assertNotNull($company->fresh()->production_since);
+        $this->reset($admin)->assertNotFound();
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertDontSee('Reiniciar datos');
+        $this->assertSame(1, Product::count());
+    }
+
     public function test_admin_sees_preview(): void
     {
         $this->seedData();

@@ -13,7 +13,7 @@ class SystemResetController extends Controller
 {
     public function edit(Request $request, DatabaseReset $reset): View
     {
-        abort_unless(config('casamarket.allow_reset'), 404);
+        abort_unless(DatabaseReset::allowed(), 404);
 
         $keepCategories = $request->boolean('keep_categories');
         $keepAi = $request->boolean('keep_ai', true);
@@ -27,7 +27,7 @@ class SystemResetController extends Controller
 
     public function reset(Request $request, DatabaseReset $reset): RedirectResponse
     {
-        abort_unless(config('casamarket.allow_reset'), 404);
+        abort_unless(DatabaseReset::allowed(), 404);
 
         $data = $request->validate([
             'password' => ['required', 'string'],

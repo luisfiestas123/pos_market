@@ -3,6 +3,7 @@
 return [
     // Permite el reinicio de datos desde Ajustes. Ponlo en false (ALLOW_SYSTEM_RESET=false en .env)
     // cuando el sistema ya emita comprobantes reales en producción.
+    // Aunque esté en true, se bloquea para siempre cuando la empresa pasa a SUNAT producción.
     'allow_reset' => env('ALLOW_SYSTEM_RESET', false),
 
     // Descuento máximo (en % del total de la venta) que puede dar un cajero. Vacío = sin tope.

@@ -97,7 +97,7 @@ la impresora USB ni la red de la tienda: deja apagada la impresión automática 
 2. En Ajustes > Series, confirma que haya dos series de nota de crédito: una que empiece con F y otra con B.
    Prueba una boleta, una factura, una anulación y una nota de crédito con el ambiente SUNAT en **beta**.
 3. Borra las pruebas: pon `ALLOW_SYSTEM_RESET=true`, ejecuta `php artisan config:cache` y usa Ajustes > Reiniciar datos.
-   Después vuelve a `false` y repite `config:cache`. **Hazlo solo antes de la primera venta real.**
+   Después vuelve a `false` y repite `config:cache`. **Hazlo antes de cambiar el ambiente a producción:** desde ese momento el reinicio queda bloqueado para siempre.
    El reinicio no pone en cero los correlativos: define con el contador la serie y el número inicial.
    Luego cambia el ambiente a **producción**.
 4. Comprueba que `/.env` responda 403 o 404.

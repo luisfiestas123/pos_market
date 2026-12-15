@@ -19,7 +19,7 @@
             ['company.edit', 'Empresa y SUNAT'], ['series.index', 'Series y correlativos'],
             ['users.index', 'Usuarios'], ['assistant.settings.edit', 'Proveedor de IA'], ['printer.edit', 'Impresora'],
         ];
-        if (config('casamarket.allow_reset')) {
+        if (\App\Services\DatabaseReset::allowed()) {
             $menu['Ajustes'][] = ['system.reset.edit', 'Reiniciar datos'];
         }
     }

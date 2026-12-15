@@ -23,6 +23,16 @@ class DatabaseReset
     /** Tablas técnicas que nunca se tocan. */
     private const TECHNICAL = ['migrations', 'sessions', 'cache', 'cache_locks', 'password_reset_tokens', 'personal_access_tokens'];
 
+    /**
+     * Solo si está habilitado en .env y ninguna empresa ha pasado nunca a SUNAT producción:
+     * desde ese momento puede haber comprobantes reales, aunque luego se regrese a beta.
+     */
+    public static function allowed(): bool
+    {
+        return (bool) config('casamarket.allow_reset')
+            && ! Company::where('sunat_env', 'production')->orWhereNotNull('production_since')->exists();
+    }
+
     /** @return array{keep: string[], clear: string[]} */
     public function plan(bool $keepCategories, bool $keepAi): array
     {
