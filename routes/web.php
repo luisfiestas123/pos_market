@@ -86,6 +86,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'store', 'show']);
         Route::post('purchases/{purchase}/void', [PurchaseController::class, 'void'])->name('purchases.void');
 
+        // Entrada de productos terminados (solo si PRODUCTION_ENABLED=true)
+        Route::get('production', [\App\Http\Controllers\ProductionController::class, 'index'])->name('production.index');
+        Route::post('production', [\App\Http\Controllers\ProductionController::class, 'store'])->name('production.store')->middleware('throttle:30,1');
+
         Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::get('inventory/adjust', [InventoryController::class, 'adjustForm'])->name('inventory.adjust.form');
         Route::post('inventory/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');

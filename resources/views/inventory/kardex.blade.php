@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="text-xl font-semibold">Kardex · {{ $product->name }}</h2></x-slot>
     <div class="mx-auto max-w-5xl p-4">
-        @php($labels = ['purchase'=>'Compra','sale'=>'Venta','adjustment_in'=>'Ajuste (+)','adjustment_out'=>'Ajuste (−)','sale_void'=>'Anulación venta','transfer_in'=>'Transf. entrada','transfer_out'=>'Transf. salida'])
+        @php($labels = ['purchase'=>'Compra','production'=>'Producción','sale'=>'Venta','adjustment_in'=>'Ajuste (+)','adjustment_out'=>'Ajuste (−)','sale_void'=>'Anulación venta','transfer_in'=>'Transf. entrada','transfer_out'=>'Transf. salida'])
         @php($byWeight = $product->allowsDecimalQuantity())
         <table class="w-full rounded bg-white text-sm shadow">
             <thead class="bg-gray-50 text-left"><tr><th class="p-2">Fecha</th><th>Movimiento</th><th class="text-right">Cantidad</th><th class="text-right">Saldo</th><th>Usuario</th><th>Nota</th></tr></thead>

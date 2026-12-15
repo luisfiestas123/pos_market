@@ -18,6 +18,13 @@
             <label>Correo<input type="email" name="email" value="{{ old('email', $customer->email) }}" class="mt-1 w-full rounded border-gray-300"></label>
             <label>Teléfono<input name="phone" value="{{ old('phone', $customer->phone) }}" class="mt-1 w-full rounded border-gray-300"></label>
             <input type="hidden" name="is_active" value="1">
+            @if (auth()->user()->role->value !== 'cashier')
+                <div class="sm:col-span-2">
+                    <input type="hidden" name="is_wholesale" value="0">
+                    <label class="flex items-center gap-2"><input type="checkbox" name="is_wholesale" value="1" @checked(old('is_wholesale', $customer->is_wholesale))> Cliente mayorista</label>
+                    <p class="text-xs text-gray-500">En sus ventas se usa el precio por mayor de cada producto que lo tenga.</p>
+                </div>
+            @endif
             <div class="flex gap-2 sm:col-span-2"><button class="rounded bg-indigo-600 px-4 py-2 text-white">Guardar</button><a href="{{ route('customers.index') }}" class="px-4 py-2 text-gray-600">Cancelar</a></div>
         </form>
     </div>

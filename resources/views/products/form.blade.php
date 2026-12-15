@@ -32,6 +32,8 @@
             </label>
             <label>Costo (inc. IGV)<input type="number" step="0.0001" min="0" name="cost_price" value="{{ old('cost_price', $product->cost_price ?? 0) }}" class="mt-1 w-full rounded border-gray-300" required></label>
             <label>Precio de venta (inc. IGV)<input type="number" step="0.0001" min="0" name="sale_price" value="{{ old('sale_price', $product->sale_price) }}" class="mt-1 w-full rounded border-gray-300" required></label>
+            <label>Precio por mayor (inc. IGV, opcional)<input type="number" step="0.0001" min="0" name="wholesale_price" value="{{ old('wholesale_price', $product->wholesale_price) }}" class="mt-1 w-full rounded border-gray-300">
+                <span class="text-xs text-gray-500">Se aplica solo a los clientes marcados como mayoristas.</span></label>
             <label>Afectación IGV
                 <select name="igv_affectation" class="mt-1 w-full rounded border-gray-300">
                     @foreach (['10' => 'Gravado', '20' => 'Exonerado', '30' => 'Inafecto'] as $k => $v)

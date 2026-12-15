@@ -10,11 +10,11 @@ class Customer extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['doc_type', 'doc_number', 'name', 'address', 'email', 'phone', 'is_active'];
+    protected $fillable = ['doc_type', 'doc_number', 'name', 'address', 'email', 'phone', 'is_active', 'is_wholesale'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_wholesale' => 'boolean'];
     }
 
     public function sales(): HasMany

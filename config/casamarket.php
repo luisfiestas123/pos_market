@@ -10,6 +10,9 @@ return [
     // Encargados y administradores no tienen tope.
     'cashier_max_discount_percent' => env('CASHIER_MAX_DISCOUNT_PERCENT'),
 
+    // Muestra «Entrada de producción» (negocios que fabrican lo que venden)
+    'production_enabled' => env('PRODUCTION_ENABLED', false),
+
     // true = la cola (envíos a SUNAT) la procesa el programador de tareas, sin un proceso aparte
     'queue_via_scheduler' => env('QUEUE_VIA_SCHEDULER', false),
 

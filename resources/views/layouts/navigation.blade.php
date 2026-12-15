@@ -12,6 +12,9 @@
             ['labels.index', 'Etiquetas'],
             ['purchases.index', 'Compras'], ['suppliers.index', 'Proveedores'],
         ];
+        if (config('casamarket.production_enabled')) {
+            array_unshift($menu['Inventario'], ['production.index', 'Entrada de producción']);
+        }
         $menu['Reportes'] = [['reports.sales', 'Reporte de ventas'], ['assistant.index', 'Asistente IA']];
     }
     if ($role === 'admin') {
@@ -34,6 +37,7 @@
         'products.index' => '<path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"/>',
         'categories.index' => '<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1"/>',
         'inventory.index' => '<path d="M12 3l9 5-9 5-9-5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/>',
+        'production.index' => '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
         'labels.index' => '<path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/>',
         'purchases.index' => '<path d="M6 7h12l1 13H5L6 7zM9 7a3 3 0 016 0"/>',
         'suppliers.index' => '<path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/>',

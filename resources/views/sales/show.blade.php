@@ -22,7 +22,7 @@
             <table class="my-4 w-full text-sm">
                 <thead class="text-left"><tr><th>Descripción</th><th class="text-right">Cant.</th><th class="text-right">P. unit.</th><th class="text-right">Total</th></tr></thead>
                 <tbody>@foreach ($sale->items as $i)
-                    <tr class="border-t"><td class="py-1">{{ $i->description }}</td><td class="text-right">{{ $i->quantity + 0 }}</td><td class="text-right">{{ number_format($i->unit_price, 2) }}</td><td class="text-right">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
+                    <tr class="border-t"><td class="py-1">{{ $i->description }}@if ($i->price_type === 'wholesale')<div class="text-xs text-amber-800">Precio por mayor</div>@elseif ($i->price_type === 'special')<div class="text-xs text-amber-800">Precio especial puesto por {{ $sale->user->name }} (correspondía S/ {{ number_format($i->list_price, 2) }})</div>@endif</td><td class="text-right">{{ $i->quantity + 0 }}</td><td class="text-right">{{ number_format($i->unit_price, 2) }}</td><td class="text-right">{{ number_format($sale->discount_amount > 0 ? round($i->quantity * $i->unit_price, 2) : $i->total, 2) }}</td></tr>
                 @endforeach</tbody>
             </table>
             <div class="text-right text-sm">

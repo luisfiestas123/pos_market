@@ -26,6 +26,7 @@ class ProductRequest extends FormRequest
             'cost_price' => ['required', 'numeric', 'min:0'],
             // Un producto importado puede quedar en 0 mientras esté inactivo
             'sale_price' => ['required', 'numeric', $this->boolean('is_active') ? 'min:0.01' : 'min:0'],
+            'wholesale_price' => ['nullable', 'numeric', 'min:0.01', ...((float) $this->input('sale_price') > 0 ? ['lte:sale_price'] : [])],
             'min_stock' => ['nullable', 'numeric', 'min:0'],
             'track_stock' => ['boolean'],
             'is_active' => ['boolean'],
@@ -38,6 +39,8 @@ class ProductRequest extends FormRequest
     {
         return [
             'sale_price.min' => 'Un producto activo debe tener un precio de venta mayor que cero.',
+            'wholesale_price.lte' => 'El precio por mayor no puede ser más alto que el precio de venta.',
+            'wholesale_price.min' => 'El precio por mayor debe ser mayor que cero (o déjalo vacío).',
             'image.image' => 'El archivo debe ser una imagen.',
             'image.mimes' => 'Solo se permiten imágenes JPG, PNG o WebP.',
             'image.max' => 'La imagen no puede superar los 4 MB.',

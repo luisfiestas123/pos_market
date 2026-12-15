@@ -36,7 +36,7 @@
                         </td>
                         <td>{{ $p->category?->name }}</td>
                         <td class="text-right">{{ number_format($p->cost_price, 2) }}</td>
-                        <td class="text-right">{{ number_format($p->sale_price, 2) }}</td>
+                        <td class="text-right">{{ number_format($p->sale_price, 2) }}@if ($p->hasWholesalePrice())<div class="text-xs text-gray-500">Mayor: {{ number_format($p->wholesale_price, 2) }}</div>@endif</td>
                         <td class="text-right {{ $p->track_stock && $stock <= $p->min_stock ? 'font-bold text-red-600' : '' }}">{{ $p->track_stock ? $stock + 0 : '—' }}</td>
                         <td class="space-x-2 p-2 text-right">
                             <a class="text-indigo-600" href="{{ route('products.edit', $p) }}">Editar</a>

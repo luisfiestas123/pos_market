@@ -25,6 +25,7 @@ class StoreSaleRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'gt:0', 'max:999999'], // precio especial: SaleService valida el rol
             'payments' => ['required', 'array', 'min:1'],
             'payments.*.method' => ['required', Rule::enum(PaymentMethod::class)],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
@@ -34,6 +35,6 @@ class StoreSaleRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['items' => 'productos', 'payments' => 'pagos', 'items.*.quantity' => 'cantidad', 'discount_value' => 'descuento', 'discount_reason' => 'motivo del descuento'];
+        return ['items' => 'productos', 'payments' => 'pagos', 'items.*.quantity' => 'cantidad', 'items.*.unit_price' => 'precio', 'discount_value' => 'descuento', 'discount_reason' => 'motivo del descuento'];
     }
 }

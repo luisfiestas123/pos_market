@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -35,6 +36,8 @@ class CustomerRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
             'is_active' => ['boolean'],
+            // Un cajero no puede darle precio por mayor a un cliente
+            'is_wholesale' => $this->user()?->role === UserRole::Cashier ? ['exclude'] : ['boolean'],
         ];
     }
 

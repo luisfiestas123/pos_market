@@ -52,7 +52,7 @@
                             <div class="p-3">
                                 <div class="h-10 overflow-hidden text-sm font-medium leading-5" x-text="p.name"></div>
                                 <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-sm">
-                                    <span class="font-bold text-ink" x-text="'S/ ' + p.price.toFixed(2) + (p.by_weight ? ' / kg' : '')"></span>
+                                    <span class="font-bold text-ink" x-text="'S/ ' + autoPrice(p.price, p.wholesale).toFixed(2) + (p.by_weight ? ' / kg' : '')"></span>
                                     <span class="text-xs" :class="p.track_stock && p.stock <= 0 ? 'font-semibold text-red-600' : 'text-gray-500'" x-text="p.track_stock ? 'Stock ' + p.stock + (p.by_weight ? ' kg' : '') : ''"></span>
                                 </div>
                             </div>
@@ -97,6 +97,7 @@
                 <div>
                     <div x-show="customer" class="flex items-center justify-between rounded-lg bg-stone-50 px-2 py-1 text-sm">
                         <span class="min-w-0 truncate" x-text="customer ? (customer.doc_number || '') + ' · ' + customer.name : ''"></span>
+                        <span x-show="customer && customer.is_wholesale" class="ml-2 flex-none rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Mayorista</span>
                         <button type="button" class="flex-none px-1 text-red-600" @click="customer = null" aria-label="Quitar cliente">✕</button>
                     </div>
                     <div x-show="!customer" class="relative">
@@ -113,20 +114,30 @@
 
                 <ul class="max-h-56 divide-y divide-stone-100 overflow-y-auto">
                     <template x-for="(l, i) in cart" :key="l.product_id">
-                        <li class="flex items-center gap-2 py-2 text-sm">
+                        <li class="flex flex-wrap items-center gap-2 py-2 text-sm">
                             <div class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded bg-stone-100 text-sm font-semibold text-stone-400">
                                 <img x-show="l.image" :src="l.image" alt="" x-on:error="l.image = null" class="h-full w-full object-contain">
                                 <span x-show="!l.image" x-text="l.name.charAt(0).toUpperCase()"></span>
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="truncate" x-text="l.name"></div>
-                                <div class="text-xs text-gray-500" x-text="l.by_weight ? (+l.qty || 0).toFixed(3) + ' kg × S/ ' + l.price.toFixed(2) : 'S/ ' + l.price.toFixed(2)"></div>
+                                <div class="text-xs text-gray-500" x-text="(l.by_weight ? (+l.qty || 0).toFixed(3) + ' kg × S/ ' + l.price.toFixed(2) : 'S/ ' + l.price.toFixed(2)) + priceNote(l)"></div>
+                                <button type="button" x-show="canRegister" @click="openPrice(l)" class="text-xs font-medium text-indigo-600">Cambiar precio</button>
                             </div>
                             <input type="number" :step="l.by_weight ? 0.001 : 1" :min="l.by_weight ? 0.001 : 1" x-model.number="l.qty"
                                    @change="if (!l.by_weight) l.qty = Math.max(1, Math.round(l.qty || 1))"
                                    class="w-16 flex-none rounded-lg border-stone-300 px-1 py-1 text-right text-sm">
                             <span class="w-14 flex-none text-right font-medium" x-text="lineTotal(l).toFixed(2)"></span>
                             <button type="button" class="flex-none px-1 text-red-600" @click="cart.splice(i, 1)" aria-label="Quitar">✕</button>
+                            <div x-show="priceEdit.id === l.product_id" class="flex w-full flex-wrap items-center gap-2 rounded-lg bg-stone-50 p-2">
+                                <span class="text-xs text-gray-600">Precio S/</span>
+                                <input type="text" inputmode="decimal" x-model="priceEdit.value" :id="'price-' + l.product_id" @keydown.enter.prevent="applyPrice(l)"
+                                       @input="priceEdit.value = String(priceEdit.value).replace(',', '.').replace(/[^\d.]/g, '')"
+                                       class="w-24 rounded-lg border-stone-300 px-2 py-1.5 text-right text-base">
+                                <button type="button" @click="applyPrice(l)" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Aplicar</button>
+                                <button type="button" x-show="l.special" @click="clearPrice(l)" class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs">Quitar precio especial</button>
+                                <button type="button" @click="priceEdit.id = null" class="px-2 py-2 text-xs text-gray-600">Cancelar</button>
+                            </div>
                         </li>
                     </template>
                 </ul>
@@ -348,6 +359,7 @@
                 discount: null, disc: { open: false, type: 'amount', value: '', reason: '', error: '' },
                 error: '', ok: '', busy: false,
                 cartOpen: false, // panel del carrito en celular
+                priceEdit: { id: null, value: '' }, // precio especial de una línea (solo admin y encargado)
                 wp: { open: false, product: null, field: 'weight', weight: '', amount: '', fresh: true },
                 showKeypad: true,
                 canRegister: @json($canRegister),
@@ -359,8 +371,35 @@
                     try { this.showKeypad = localStorage.getItem('pos_keypad') !== '0'; } catch (e) {}
                     this.restoreTabs();
                     ['cart', 'docType', 'customer', 'payments', 'discount', 'active'].forEach(k => this.$watch(k, () => this.persistTabs()));
+                    this.$watch('customer', () => this.repriceCart()); // mayorista o no: cambia el precio de las líneas
+                    this.repriceCart();
                     this.search();
                 },
+
+                // ---- Precios: normal, por mayor (según el cliente) y especial (el servidor los vuelve a validar) ----
+                autoPrice(normal, wholesale) { return this.customer && this.customer.is_wholesale && wholesale ? wholesale : normal; },
+                repriceCart() {
+                    this.cart.forEach(l => {
+                        if (l.normal === undefined) l.normal = l.price; // carrito guardado antes de existir el precio por mayor
+                        l.price = l.special || this.autoPrice(l.normal, l.wholesale);
+                    });
+                },
+                priceNote(l) {
+                    if (l.special) return ' · especial';
+                    return this.customer && this.customer.is_wholesale && l.wholesale ? ' · por mayor' : '';
+                },
+                openPrice(l) {
+                    this.priceEdit = { id: l.product_id, value: String(l.price) };
+                    this.$nextTick(() => { const el = document.getElementById('price-' + l.product_id); if (el) { el.focus(); el.select(); } });
+                },
+                applyPrice(l) {
+                    const v = this.money(parseFloat(this.priceEdit.value) || 0);
+                    if (v <= 0) return;
+                    l.special = v === this.autoPrice(l.normal, l.wholesale) ? null : v;
+                    this.priceEdit.id = null;
+                    this.repriceCart();
+                },
+                clearPrice(l) { l.special = null; this.priceEdit.id = null; this.repriceCart(); },
 
                 // ---- Ventas simultáneas ----
                 blankState() {
@@ -374,7 +413,7 @@
                     this.cart = s.cart; this.docType = s.docType; this.customer = s.customer; this.payments = s.payments;
                     this.payField = s.payField; this.payFresh = s.payFresh; this.discount = s.discount;
                     this.disc = { open: false, type: 'amount', value: '', reason: '', error: '' };
-                    this.error = ''; this.ok = '';
+                    this.error = ''; this.ok = ''; this.priceEdit = { id: null, value: '' };
                 },
                 snapTotal(s) {
                     const sub = this.money(s.cart.reduce((a, l) => a + this.lineTotal(l), 0));
@@ -523,7 +562,7 @@
                 add(p) {
                     if (p.by_weight) { this.openWeight(p); return; } // producto por kilo: pide el peso
                     const line = this.cart.find(l => l.product_id === p.id);
-                    line ? line.qty++ : this.cart.push({ product_id: p.id, name: p.name, price: p.price, qty: 1, by_weight: false, image: p.image || null });
+                    line ? line.qty++ : this.cart.push({ product_id: p.id, name: p.name, price: this.autoPrice(p.price, p.wholesale), normal: p.price, wholesale: p.wholesale || null, special: null, qty: 1, by_weight: false, image: p.image || null });
                     this.$refs.search.focus();
                 },
 
@@ -614,7 +653,9 @@
                 // ---- Peso / monto de productos por kilo ----
                 openWeight(p) {
                     if (document.activeElement) document.activeElement.blur();
-                    this.wp = { open: true, product: p, field: 'weight', weight: '', amount: '', fresh: true };
+                    const own = this.cart.find(l => l.product_id === p.id);
+                    const price = (own && own.special) || this.autoPrice(p.price, p.wholesale);
+                    this.wp = { open: true, product: { ...p, normal: p.price, price }, field: 'weight', weight: '', amount: '', fresh: true };
                 },
                 closeWeight() {
                     this.wp.open = false;
@@ -675,7 +716,7 @@
                     if (line) {
                         line.qty = Math.round(((+line.qty || 0) + w) * 1000) / 1000; // otra pesada del mismo producto
                     } else {
-                        this.cart.push({ product_id: p.id, name: p.name, price: p.price, qty: w, by_weight: true, image: p.image || null });
+                        this.cart.push({ product_id: p.id, name: p.name, price: p.price, normal: p.normal, wholesale: p.wholesale || null, special: null, qty: w, by_weight: true, image: p.image || null });
                     }
                     this.closeWeight();
                 },
@@ -733,7 +774,7 @@
                             body: JSON.stringify({
                                 document_type: this.docType,
                                 customer_id: this.customer ? this.customer.id : null, // en ticket es opcional; en boleta y factura lo exige el servidor según el caso
-                                items: this.cart.map(l => ({ product_id: l.product_id, quantity: Math.round((+l.qty || 0) * 1000) / 1000 })),
+                                items: this.cart.map(l => ({ product_id: l.product_id, quantity: Math.round((+l.qty || 0) * 1000) / 1000, ...(l.special ? { unit_price: l.special } : {}) })),
                                 payments: this.payments.filter(p => parseFloat(p.amount) > 0).map(p => ({ method: p.method, amount: parseFloat(p.amount) })),
                                 ...(this.discount ? { discount_type: this.discount.type, discount_value: this.discount.value, discount_reason: this.discount.reason || null } : {}),
                             }),

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class InventoryService
 {
-    private const INCOMING = ['purchase', 'adjustment_in', 'sale_void', 'transfer_in'];
+    private const INCOMING = ['purchase', 'production', 'adjustment_in', 'sale_void', 'transfer_in'];
 
     public function increase(
         Product $product, int $branchId, float $qty, string $type,

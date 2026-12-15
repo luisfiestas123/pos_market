@@ -42,6 +42,9 @@ class SaleService
                 $data['items'], $igvRate,
                 $data['discount_type'] ?? null,
                 isset($data['discount_value']) ? (float) $data['discount_value'] : null,
+                // Sin cliente elegido la venta va al genérico: nunca lleva precio por mayor
+                ! empty($data['customer_id']) && $customer->is_wholesale,
+                $user->role !== UserRole::Cashier,
             );
             $this->assertDiscountAllowed($user, $calc['discount'], $calc['total']);
             $this->assertDocumentRules($type, $customer, $calc['total']);
@@ -184,7 +187,7 @@ class SaleService
     }
 
     /** @return array{lines:array<int,array<string,mixed>>,taxable:float,exonerated:float,unaffected:float,igv:float,total:float,discount:float} */
-    private function calculate(array $items, float $igvRate, ?string $discountType = null, ?float $discountValue = null): array
+    private function calculate(array $items, float $igvRate, ?string $discountType = null, ?float $discountValue = null, bool $wholesale = false, bool $canSetPrice = false): array
     {
         $products = Product::active()
             ->whereIn('id', collect($items)->pluck('product_id')->unique())
@@ -192,7 +195,8 @@ class SaleService
 
         $factor = 1 + $igvRate / 100;
 
-        // 1) Importe de cada línea a precio de lista (el precio siempre sale de la BD)
+        // 1) Importe de cada línea. El precio sale de la BD (normal o por mayor, según el cliente);
+        //    solo un encargado o administrador puede fijar otro, y queda guardado cuál correspondía.
         $rows = [];
         foreach ($items as $row) {
             $product = $products[$row['product_id']]
@@ -207,11 +211,28 @@ class SaleService
                 throw new SaleException("{$product->name} se vende por unidad: la cantidad debe ser un número entero.");
             }
 
-            $unitPrice = (float) $product->sale_price;
+            $priceType = $wholesale && $product->hasWholesalePrice() ? 'wholesale' : 'normal';
+            $unitPrice = (float) ($priceType === 'wholesale' ? $product->wholesale_price : $product->sale_price);
             if ($unitPrice <= 0) {
                 throw new SaleException("{$product->name} no tiene precio de venta: corrígelo antes de venderlo.");
             }
-            $rows[] = ['product' => $product, 'qty' => $qty, 'unit_price' => $unitPrice, 'gross' => round($qty * $unitPrice, 2)];
+
+            $listPrice = null;
+            $special = isset($row['unit_price']) ? round((float) $row['unit_price'], 2) : null;
+            if ($special !== null && abs($special - $unitPrice) >= 0.005) {
+                if (! $canSetPrice) {
+                    throw new SaleException('Solo un encargado o administrador puede cambiar el precio de un producto.');
+                }
+                if ($special <= 0) {
+                    throw new SaleException("El precio de {$product->name} debe ser mayor que cero.");
+                }
+                [$listPrice, $unitPrice, $priceType] = [$unitPrice, $special, 'special'];
+            }
+
+            $rows[] = [
+                'product' => $product, 'qty' => $qty, 'unit_price' => $unitPrice, 'gross' => round($qty * $unitPrice, 2),
+                'price_type' => $priceType, 'list_price' => $listPrice,
+            ];
         }
 
         // 2) Descuento de la venta, repartido entre las líneas
@@ -258,6 +279,8 @@ class SaleService
                 'taxable_base' => $base,
                 'igv' => $igv,
                 'total' => $lineTotal,
+                'price_type' => $r['price_type'],
+                'list_price' => $r['list_price'],
             ];
         }
 

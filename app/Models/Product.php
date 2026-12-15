@@ -16,7 +16,7 @@ class Product extends Model
 
     protected $fillable = [
         'category_id', 'code', 'barcode', 'name', 'image_path', 'unit_code', 'igv_affectation',
-        'cost_price', 'sale_price', 'min_stock', 'track_stock', 'is_active',
+        'cost_price', 'sale_price', 'wholesale_price', 'min_stock', 'track_stock', 'is_active',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class Product extends Model
         return [
             'cost_price' => 'decimal:4',
             'sale_price' => 'decimal:4',
+            'wholesale_price' => 'decimal:4',
             'min_stock' => 'decimal:3',
             'track_stock' => 'boolean',
             'is_active' => 'boolean',
@@ -43,6 +44,11 @@ class Product extends Model
     public function movements(): HasMany
     {
         return $this->hasMany(InventoryMovement::class);
+    }
+
+    public function hasWholesalePrice(): bool
+    {
+        return (float) $this->wholesale_price > 0;
     }
 
     public function scopeActive($query)

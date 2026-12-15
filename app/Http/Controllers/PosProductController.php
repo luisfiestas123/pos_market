@@ -104,6 +104,7 @@ class PosProductController extends Controller
             'barcode' => $p->barcode,
             'name' => $p->name,
             'price' => (float) $p->sale_price,
+            'wholesale' => $p->hasWholesalePrice() ? (float) $p->wholesale_price : null,
             'unit_code' => $p->unit_code,
             'igv_affectation' => $p->igv_affectation,
             'by_weight' => $p->allowsDecimalQuantity(),

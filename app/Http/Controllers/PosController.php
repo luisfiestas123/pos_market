@@ -48,6 +48,7 @@ class PosController extends Controller
                 'barcode' => $p->barcode,
                 'name' => $p->name,
                 'price' => (float) $p->sale_price,
+                'wholesale' => $p->hasWholesalePrice() ? (float) $p->wholesale_price : null,
                 'unit_code' => $p->unit_code,
                 'by_weight' => $p->allowsDecimalQuantity(), // se vende por peso (KGM)
                 'image' => $p->image_url,
@@ -65,7 +66,7 @@ class PosController extends Controller
         $customers = Customer::where('is_active', true)
             ->where(fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('doc_number', 'like', "{$term}%"))
             ->orderBy('name')->limit(8)
-            ->get(['id', 'doc_type', 'doc_number', 'name']);
+            ->get(['id', 'doc_type', 'doc_number', 'name', 'is_wholesale']);
 
         return response()->json($customers);
     }
