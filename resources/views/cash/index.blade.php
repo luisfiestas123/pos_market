@@ -21,6 +21,12 @@
                     @foreach ($summary['other_sales'] as $m => $v)
                         <dt class="text-gray-500">Ventas {{ $m }}</dt><dd class="text-right text-gray-500">S/ {{ number_format($v, 2) }}</dd>
                     @endforeach
+                    @if ($summary['order_cash'] > 0)
+                        <dt>Adelantos y abonos en efectivo</dt><dd class="text-right">S/ {{ number_format($summary['order_cash'], 2) }}</dd>
+                    @endif
+                    @foreach ($summary['order_other'] as $m => $v)
+                        <dt class="text-gray-500">Adelantos y abonos: {{ \App\Models\OrderPayment::METHODS[$m] ?? $m }}</dt><dd class="text-right text-gray-500">S/ {{ number_format($v, 2) }}</dd>
+                    @endforeach
                     <dt>Ingresos</dt><dd class="text-right">S/ {{ number_format($summary['income'], 2) }}</dd>
                     <dt>Egresos</dt><dd class="text-right">− S/ {{ number_format($summary['expense'], 2) }}</dd>
                     <dt class="font-semibold">Efectivo esperado</dt><dd class="text-right font-semibold">S/ {{ number_format($summary['expected'], 2) }}</dd>

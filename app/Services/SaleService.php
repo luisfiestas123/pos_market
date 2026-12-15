@@ -8,7 +8,10 @@ use App\Enums\UserRole;
 use App\Exceptions\SaleException;
 use App\Jobs\SendSaleToSunat;
 use App\Models\Customer;
+use App\Models\CashSession;
 use App\Models\DocumentSeries;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
@@ -84,20 +87,7 @@ class SaleService
                 'sunat_status' => $type->requiresSunat() ? SunatStatus::Pending : SunatStatus::NotApplicable,
             ]);
 
-            foreach ($calc['lines'] as $line) {
-                /** @var Product $product */
-                $product = $line['product'];
-                unset($line['product']);
-
-                $sale->items()->create($line);
-
-                if ($product->track_stock) {
-                    $this->inventory->decrease(
-                        $product, $user->branch_id, (float) $line['quantity'], 'sale',
-                        $user->id, (float) $product->cost_price, $sale,
-                    );
-                }
-            }
+            $this->addLines($sale, $calc['lines'], $user);
 
             foreach ($payments as $payment) {
                 $sale->payments()->create($payment);
@@ -114,6 +104,78 @@ class SaleService
     }
 
     /** Anula una venta. Los comprobantes ya aceptados por SUNAT requieren baja o nota de crédito (fase 4). */
+    private function addLines(Sale $sale, array $lines, User $user): void
+    {
+        foreach ($lines as $line) {
+            /** @var Product $product */
+            $product = $line['product'];
+            unset($line['product']);
+
+            $sale->items()->create($line);
+
+            if ($product->track_stock) {
+                $this->inventory->decrease(
+                    $product, $user->branch_id, (float) $line['quantity'], 'sale',
+                    $user->id, (float) $product->cost_price, $sale,
+                );
+            }
+        }
+    }
+
+    /**
+     * Entrega de un pedido: una venta con ticket interno, sin pagos propios (el dinero está en los abonos del pedido).
+     * La llama OrderService dentro de su transacción, con el pedido bloqueado.
+     *
+     * @param  array<int,array{item:OrderItem,quantity:float}>  $lines
+     */
+    public function createFromOrder(Order $order, array $lines, User $user, ?CashSession $session): Sale
+    {
+        $calc = $this->calculate(
+            array_map(fn ($l) => ['product_id' => $l['item']->product_id, 'quantity' => $l['quantity'], 'unit_price' => (float) $l['item']->unit_price], $lines),
+            (float) ($user->branch->company->igv_rate ?? 18), canSetPrice: true,
+        );
+        // Precio y descripción son los del pedido, aunque el producto haya cambiado después
+        foreach ($lines as $i => $l) {
+            $calc['lines'][$i] = [
+                'description' => $l['item']->description, 'price_type' => $l['item']->price_type,
+                'list_price' => $l['item']->list_price, 'order_item_id' => $l['item']->id,
+            ] + $calc['lines'][$i];
+        }
+
+        $series = DocumentSeries::where('branch_id', $order->branch_id)->where('document_type', DocumentType::Ticket->value)
+            ->where('is_active', true)->first() ?? throw new SaleException('No hay una serie activa para Ticket de venta.');
+
+        $sale = Sale::create([
+            'branch_id' => $order->branch_id, 'user_id' => $user->id, 'customer_id' => $order->customer_id,
+            'cash_session_id' => $session?->id, 'order_id' => $order->id,
+            'document_type' => DocumentType::Ticket, 'series' => $series->series, 'number' => $series->nextNumber(),
+            'issue_date' => now()->toDateString(), 'issue_time' => now()->toTimeString(),
+            'taxable_amount' => $calc['taxable'], 'exonerated_amount' => $calc['exonerated'], 'unaffected_amount' => $calc['unaffected'],
+            'igv_amount' => $calc['igv'], 'total' => $calc['total'],
+            'payment_condition' => 'credit', 'paid_amount' => 0, 'received_amount' => 0, 'change_amount' => 0,
+            'notes' => "Entrega del pedido {$order->number}", 'sunat_status' => SunatStatus::NotApplicable,
+        ]);
+        $this->addLines($sale, $calc['lines'], $user);
+
+        return $sale;
+    }
+
+    /** Al anular una entrega, sus productos vuelven a quedar pendientes en el pedido. */
+    private function revertDelivery(Sale $sale): void
+    {
+        $order = $sale->order_id ? Order::whereKey($sale->order_id)->lockForUpdate()->first() : null;
+        if (! $order) {
+            return;
+        }
+        foreach ($sale->items as $line) {
+            $item = $line->order_item_id ? OrderItem::whereKey($line->order_item_id)->first() : null;
+            $item?->update(['delivered_quantity' => max(0, round((float) $item->delivered_quantity - (float) $line->quantity, 3))]);
+        }
+        if ($order->status === 'delivered') {
+            $order->update(['status' => 'ready', 'delivered_at' => null]);
+        }
+    }
+
     public function void(Sale $sale, User $user, string $reason): Sale
     {
         return DB::transaction(function () use ($sale, $user, $reason) {
@@ -160,6 +222,8 @@ class SaleService
                 $reason = Str::limit($reason, 200, '…').' [Efectivo devuelto sin caja abierta]';
             }
 
+            $this->revertDelivery($sale);
+
             foreach ($sale->items()->with('product')->get() as $item) {
                 if ($item->product && $item->product->track_stock) {
                     $this->inventory->increase(
@@ -181,8 +245,8 @@ class SaleService
         }
 
         return Customer::firstOrCreate(
-            ['doc_type' => '0', 'doc_number' => null],
-            ['name' => 'CLIENTES VARIOS'],
+            // Con el nombre: puede haber otros clientes sin documento (los que escriben por WhatsApp)
+            ['doc_type' => '0', 'doc_number' => null, 'name' => 'CLIENTES VARIOS'],
         );
     }
 

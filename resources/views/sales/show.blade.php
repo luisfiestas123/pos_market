@@ -12,6 +12,9 @@
                         <form method="POST" action="{{ route('sales.resend', $sale) }}">@csrf<button class="rounded bg-yellow-500 px-3 py-1 text-white">Reenviar a SUNAT</button></form>                    @endif
                 @endif
             </div>
+            @if ($sale->order_id)
+                <p class="my-2 rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">Entrega del pedido @if ($sale->order)<a class="font-semibold underline" href="{{ route('orders.show', $sale->order_id) }}">{{ $sale->order->number }}</a>@endif. Los pagos están en el pedido.</p>
+            @endif
             <p><b>Cliente:</b> {{ $sale->customer?->name }} {{ $sale->customer?->doc_number }}</p>
             @if ($sale->discount_amount > 0)
                 <p class="my-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">

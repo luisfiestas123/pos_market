@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\SaleException;
 use App\Models\CashSession;
+use App\Models\OrderPayment;
 use App\Models\Sale;
 use App\Models\SalePayment;
 use App\Models\User;
@@ -63,14 +64,23 @@ class CashService
      */
     public function registerVoidRefund(Sale $sale, ?int $userId): bool
     {
-        $amount = round((float) $sale->payments()->where('method', 'cash')->sum('amount'), 2);
-        if ($amount <= 0 || ! $sale->cash_session_id || $this->lockIfOpen($sale->cash_session_id)) {
+        return $this->refundCash(
+            (float) $sale->payments()->where('method', 'cash')->sum('amount'), $sale->cash_session_id, $sale->branch_id, $userId, $sale->user_id,
+            "Devolución por anulación de {$sale->full_number} (venta de una caja ya cerrada)",
+        );
+    }
+
+    /** Lo mismo para cualquier cobro en efectivo. $sessionId es la caja donde entró el dinero. */
+    public function refundCash(float $amount, ?int $sessionId, int $branchId, ?int $userId, ?int $cashierId, string $concept): bool
+    {
+        $amount = round($amount, 2);
+        if ($amount <= 0 || ! $sessionId || $this->lockIfOpen($sessionId)) {
             return true;
         }
 
-        $open = CashSession::open()->where('branch_id', $sale->branch_id)->orderBy('id')->get(['id', 'user_id']);
+        $open = CashSession::open()->where('branch_id', $branchId)->orderBy('id')->get(['id', 'user_id']);
         $candidate = $open->firstWhere('user_id', $userId)
-            ?? $open->firstWhere('user_id', $sale->user_id)
+            ?? $open->firstWhere('user_id', $cashierId)
             ?? ($open->count() === 1 ? $open->first() : null);
 
         $session = $candidate ? $this->lockIfOpen($candidate->id) : null;
@@ -81,13 +91,13 @@ class CashService
         $session->movements()->create([
             'type' => 'expense',
             'amount' => $amount,
-            'concept' => "Devolución por anulación de {$sale->full_number} (venta de una caja ya cerrada)",
+            'concept' => $concept,
         ]);
 
         return true;
     }
 
-    /** @return array{opening:float,cash_sales:float,other_sales:array<string,float>,income:float,expense:float,expected:float,sales_count:int} */
+    /** @return array{opening:float,cash_sales:float,other_sales:array<string,float>,order_cash:float,order_other:array<string,float>,income:float,expense:float,expected:float,sales_count:int} */
     public function summary(CashSession $session): array
     {
         $payments = SalePayment::query()
@@ -101,6 +111,11 @@ class CashService
         $cash = round((float) ($payments['cash'] ?? 0), 2);
         $other = $payments->except('cash')->map(fn ($v) => round((float) $v, 2))->all();
 
+        // Adelantos y abonos de pedidos
+        $orders = OrderPayment::valid()->where('cash_session_id', $session->id)
+            ->select('method', DB::raw('SUM(amount) as total'))->groupBy('method')->toBase()->pluck('total', 'method');
+        $orderCash = round((float) ($orders['cash'] ?? 0), 2);
+
         $income = (float) $session->movements()->where('type', 'income')->sum('amount');
         $expense = (float) $session->movements()->where('type', 'expense')->sum('amount');
 
@@ -108,9 +123,11 @@ class CashService
             'opening' => (float) $session->opening_amount,
             'cash_sales' => $cash,
             'other_sales' => $other,
+            'order_cash' => $orderCash,
+            'order_other' => $orders->except('cash')->map(fn ($v) => round((float) $v, 2))->all(),
             'income' => $income,
             'expense' => $expense,
-            'expected' => round((float) $session->opening_amount + $cash + $income - $expense, 2),
+            'expected' => round((float) $session->opening_amount + $cash + $orderCash + $income - $expense, 2),
             'sales_count' => $session->sales()->where('status', 'completed')->count(),
         ];
     }

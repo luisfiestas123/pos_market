@@ -62,6 +62,28 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Imprime el comprobante directo en la ticketera (ESC/POS)
     Route::post('sales/{sale}/print', [SaleController::class, 'print'])->name('sales.print')->middleware('throttle:30,1');
 
+    // ---- Cotizaciones y pedidos (solo si ORDERS_ENABLED o PRODUCTION_ENABLED están en true) ----
+    Route::middleware(\App\Http\Middleware\EnsureFeature::class.':orders_enabled')->prefix('orders')->name('orders.')
+        ->controller(\App\Http\Controllers\OrderController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('to-make', 'toMake')->name('to-make');
+            Route::get('create', 'create')->name('create');
+            Route::post('/', 'store')->name('store')->middleware('throttle:30,1');
+            Route::get('{order}', 'show')->name('show');
+            Route::get('{order}/pdf', 'pdf')->name('pdf');
+            Route::post('{order}/confirm', 'confirm')->name('confirm');
+            Route::post('{order}/status', 'status')->name('status');
+            Route::post('{order}/payments', 'pay')->name('pay')->middleware('throttle:30,1');
+            Route::post('{order}/deliver', 'deliver')->name('deliver')->middleware('throttle:30,1');
+
+            Route::middleware('role:admin,manager')->group(function () {
+                Route::get('{order}/edit', 'edit')->name('edit');
+                Route::put('{order}', 'update')->name('update');
+                Route::post('{order}/cancel', 'cancel')->name('cancel');
+                Route::post('{order}/payments/{payment}/void', 'voidPayment')->name('payments.void');
+            });
+        });
+
     // ---- Solo administrador y encargado ----
     Route::middleware('role:admin,manager')->group(function () {
         Route::post('sales/{sale}/credit-notes', [CreditNoteController::class, 'store'])->name('credit-notes.store')->middleware('throttle:20,1');

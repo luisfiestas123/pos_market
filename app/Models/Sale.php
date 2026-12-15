@@ -18,7 +18,7 @@ class Sale extends Model
         'status', 'payment_condition', 'paid_amount', 'received_amount', 'change_amount', 'notes',
         'sunat_status', 'sunat_code', 'sunat_message', 'hash',
         'xml_path', 'cdr_path', 'sent_at', 'send_attempts',
-        'voided_at', 'void_reason',
+        'voided_at', 'void_reason', 'order_id',
     ];
 
     protected function casts(): array
@@ -56,6 +56,12 @@ class Sale extends Model
     {
         // Incluye clientes eliminados: el comprobante debe poder imprimirse y enviarse a SUNAT igual
         return $this->belongsTo(Customer::class)->withTrashed();
+    }
+
+    /** Pedido del que salió esta entrega (null en una venta normal). */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     public function cashSession(): BelongsTo

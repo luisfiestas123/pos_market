@@ -16,6 +16,12 @@ return [
     // Colores por modelo y motos compatibles. Si no se indica, se activa junto con la producción
     'parts_catalog' => env('PARTS_CATALOG', env('PRODUCTION_ENABLED', false)),
 
+    // Cotizaciones, pedidos con adelanto y cuentas por cobrar. Si no se indica, se activa junto con la producción
+    'orders_enabled' => env('ORDERS_ENABLED', env('PRODUCTION_ENABLED', false)),
+
+    // Condición que se imprime en cotizaciones y pedidos
+    'order_terms' => env('ORDER_TERMS', 'Al confirmar el pedido, el cliente acepta que el adelanto no se devuelve si lo cancela.'),
+
     // true = la cola (envíos a SUNAT) la procesa el programador de tareas, sin un proceso aparte
     'queue_via_scheduler' => env('QUEUE_VIA_SCHEDULER', false),
 

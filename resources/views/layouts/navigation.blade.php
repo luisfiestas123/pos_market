@@ -6,6 +6,9 @@
     $menu = ['Ventas' => [
         ['sales.index', 'Historial de ventas'], ['cash.index', 'Caja'], ['customers.index', 'Clientes'],
     ]];
+    if (config('casamarket.orders_enabled')) {
+        array_unshift($menu['Ventas'], ['orders.index', 'Pedidos']);
+    }
     if (in_array($role, ['admin', 'manager'])) {
         $menu['Inventario'] = [
             ['products.index', 'Productos'], ['categories.index', 'Categorías'], ['inventory.index', 'Stock y kardex'],
@@ -31,6 +34,7 @@
     $icons = [
         'dashboard' => '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
         'pos' => '<path d="M3 4h3l2.5 11h9.5l2-8H7M9 20h.01M17 20h.01"/>',
+        'orders.index' => '<path d="M9 4h6v3H9zM15 5h3a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h3M9 12h6M9 16h4"/>',
         'sales.index' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6"/>',
         'cash.index' => '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
         'customers.index' => '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 010 7M18 14c2.5.6 4 2.5 4 6"/>',

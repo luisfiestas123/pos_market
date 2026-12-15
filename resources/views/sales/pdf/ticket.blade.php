@@ -25,6 +25,7 @@
 <div>Cliente: {{ $sale->customer->name }}</div>
 @if ($sale->customer->doc_number)<div>{{ ['1'=>'DNI','4'=>'C.E.','6'=>'RUC','7'=>'PAS'][$sale->customer->doc_type] ?? 'Doc' }}: {{ $sale->customer->doc_number }}</div>@endif
 <div>Cajero: {{ $sale->user->name }}</div>
+@if ($sale->order_id && $sale->order)<div>Pedido: {{ $sale->order->number }} · Saldo del pedido: S/ {{ number_format($sale->order->balance(), 2) }}</div>@endif
 <div class="line"></div>
 <table>
     @foreach ($sale->items as $i)
