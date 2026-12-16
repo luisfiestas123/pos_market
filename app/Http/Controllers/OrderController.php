@@ -15,8 +15,8 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -48,7 +48,7 @@ class OrderController extends Controller
             ]);
         }
 
-        $tab === 'active' ? $query->orderByRaw('promised_date IS NULL, promised_date')->orderBy('id') : $query->latest('id');
+        $tab === 'active' ? $query->orderByDesc('is_urgent')->orderByRaw('promised_date IS NULL, promised_date')->orderBy('id') : $query->latest('id');
 
         return view('orders.index', ['tab' => $tab, 'orders' => $query->paginate(25)->withQueryString(), 'counts' => $this->counts($base)]);
     }
@@ -71,25 +71,60 @@ class OrderController extends Controller
     /** Qué hay que fabricar: lo pendiente de los pedidos confirmados menos lo que ya hay en stock. */
     public function toMake(Request $request): View
     {
-        $branchId = $request->user()->branch_id;
-
-        $rows = DB::table('order_items as oi')
-            ->join('orders as o', 'o.id', '=', 'oi.order_id')
-            ->join('products as p', 'p.id', '=', 'oi.product_id')
-            ->leftJoin('product_stocks as s', fn ($j) => $j->on('s.product_id', '=', 'p.id')->where('s.branch_id', $branchId))
-            ->where('o.branch_id', $branchId)->whereIn('o.status', Order::ACTIVE)
-            ->groupBy('p.id', 'p.name', 'p.code', 's.quantity')
-            ->havingRaw('SUM(oi.quantity - oi.delivered_quantity) > 0')
-            ->selectRaw('p.id, p.name, p.code, COALESCE(s.quantity, 0) as stock, SUM(oi.quantity - oi.delivered_quantity) as pending, MIN(o.promised_date) as first_date, COUNT(DISTINCT o.id) as orders_count')
-            ->get()
-            ->map(function ($r) {
-                $r->missing = max(0, round((float) $r->pending - max(0, (float) $r->stock), 3));
-
-                return $r;
-            })
-            ->sortBy([fn ($a, $b) => ($b->missing > 0) <=> ($a->missing > 0), fn ($a, $b) => ($a->first_date ?? '9999') <=> ($b->first_date ?? '9999')])->values();
+        $rows = $this->orders->toMake($request->user()->branch_id);
 
         return view('orders.to-make', ['rows' => $rows]);
+    }
+
+    /** Hoja del taller en pantalla y en PDF: pedidos por hacer, sin precios. */
+    public function workshop(Request $request): View
+    {
+        return view('orders.workshop', $this->workshopData($request));
+    }
+
+    public function workshopPdf(Request $request): Response
+    {
+        return Pdf::loadView('orders.workshop-pdf', $this->workshopData($request))->setPaper('a4')->stream('hoja-taller-'.now()->format('Ymd').'.pdf');
+    }
+
+    private function workshopData(Request $request): array
+    {
+        $data = $request->validate(['period' => ['nullable', 'in:day,week,month,all'], 'order' => ['nullable', 'integer']]);
+        $period = $data['period'] ?? 'week';
+        [$until, $title] = match ($period) {
+            'day' => [today(), 'Hoy '.today()->format('d/m/Y')],
+            'week' => [today()->endOfWeek(Carbon::SUNDAY), 'Semana, hasta el '.today()->endOfWeek(Carbon::SUNDAY)->format('d/m/Y')],
+            'month' => [today()->endOfMonth(), 'Mes, hasta el '.today()->endOfMonth()->format('d/m/Y')],
+            default => [null, 'Todos los pedidos pendientes'],
+        };
+        $only = $data['order'] ?? null;
+        $list = $this->orders->workshop($request->user()->branch_id, $only ? null : $until);
+        if ($only) {
+            $list = $list->where('id', (int) $only)->values();
+            $title = 'Un solo pedido';
+        }
+        $company = $request->user()->branch->company;
+
+        return [
+            'period' => $period, 'title' => $title, 'total' => $list->count(), 'company' => $company->trade_name ?: $company->legal_name,
+            'groups' => array_filter([
+                'Urgente o atrasado' => $list->filter(fn ($o) => $o['urgent'] || $o['late'])->values()->all(),
+                'Por fecha de entrega' => $list->filter(fn ($o) => ! $o['urgent'] && ! $o['late'] && $o['date'])->values()->all(),
+                'Sin fecha de entrega' => $list->filter(fn ($o) => ! $o['urgent'] && ! $o['date'])->values()->all(),
+            ]),
+            // Cuántas piezas de cada una, sumando todos los pedidos de la hoja
+            'summary' => $list->flatMap(fn ($o) => $o['items'])->groupBy('name')
+                ->map(fn ($g, $name) => ['name' => $name, 'make' => $g->sum('make'), 'ready' => $g->sum('ready')])->sortByDesc('make')->values()->all(),
+        ];
+    }
+
+    public function urgent(Request $request, Order $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->isActive() || $order->status === 'quote', 404);
+        $order->update(['is_urgent' => ! $order->is_urgent]);
+
+        return back()->with('status', $order->is_urgent ? 'Marcado como urgente: sale primero en la hoja del taller.' : 'Ya no es urgente.');
     }
 
     public function create(Request $request): View
@@ -105,6 +140,11 @@ class OrderController extends Controller
                 ? $this->orders->createAndDeliver($request->validated(), $request->user())
                 : $this->orders->create($request->validated(), $request->user());
 
+            // «Usar siempre este porcentaje»: queda como el adelanto habitual del negocio
+            if ($request->boolean('save_percent') && $request->user()->role->value !== 'cashier') {
+                $request->user()->branch->company->update(['order_advance_percent' => $request->validated('advance_percent')]);
+            }
+
             return redirect()->route('orders.show', $order)
                 ->with('status', $complete ? 'Cobrado y entregado. El stock ya está actualizado.' : ($order->status === 'quote' ? 'Cotización guardada.' : 'Pedido confirmado.'));
         });
@@ -118,6 +158,7 @@ class OrderController extends Controller
         return view('orders.show', [
             'order' => $order,
             'token' => (string) Str::uuid(),
+            'percents' => $this->percents($request),
             'canManage' => $request->user()->role->value !== 'cashier',
         ]);
     }
@@ -238,6 +279,14 @@ class OrderController extends Controller
             ->stream("{$order->number}.pdf");
     }
 
+    /** Porcentajes de adelanto: primero el habitual del negocio. @return array<int,int|float> */
+    private function percents(Request $request): array
+    {
+        $usual = (float) $request->user()->branch->company->order_advance_percent;
+
+        return collect([$usual, 30, 50])->filter()->map(fn ($p) => $p + 0)->unique(fn ($p) => (float) $p)->values()->all();
+    }
+
     private function authorizeOrder(Request $request, Order $order): void
     {
         abort_unless($order->branch_id === $request->user()->branch_id, 404);
@@ -277,8 +326,8 @@ class OrderController extends Controller
         $old = $request->session()->hasOldInput();
         $source = $old
             ? collect((array) $request->old('items'))->filter(fn ($i) => is_array($i) && ! empty($i['product_id']))
-                ->map(fn ($i) => ['product_id' => (int) $i['product_id'], 'qty' => $i['quantity'] ?? 1, 'price' => $i['unit_price'] ?? null])
-            : $order->items->map(fn ($i) => ['product_id' => $i->product_id, 'qty' => $i->quantity + 0, 'price' => (float) $i->unit_price]);
+                ->map(fn ($i) => ['product_id' => (int) $i['product_id'], 'qty' => $i['quantity'] ?? 1, 'price' => $i['unit_price'] ?? null, 'note' => is_string($i['notes'] ?? null) ? $i['notes'] : ''])
+            : $order->items->map(fn ($i) => ['product_id' => $i->product_id, 'qty' => $i->quantity + 0, 'price' => (float) $i->unit_price, 'note' => (string) $i->notes]);
 
         $products = Product::with(['stocks' => fn ($q) => $q->where('branch_id', $request->user()->branch_id)])
             ->whereIn('id', $source->pluck('product_id'))->get()->keyBy('id');
@@ -292,7 +341,7 @@ class OrderController extends Controller
             $price = $i['price'] !== null ? round((float) $i['price'], 2) : null;
 
             return [
-                'id' => $p->id, 'track' => (bool) $p->track_stock, 'name' => $p->name, 'qty' => $i['qty'], 'normal' => round((float) $p->sale_price, 2),
+                'id' => $p->id, 'track' => (bool) $p->track_stock, 'name' => $p->name, 'note' => $i['note'], 'qty' => $i['qty'], 'normal' => round((float) $p->sale_price, 2),
                 'wholesale' => $p->hasWholesalePrice() ? round((float) $p->wholesale_price, 2) : null,
                 'special' => $price !== null && abs($price - $auto) >= 0.005 ? $price : null, // respeta el precio ya acordado
                 'stock' => (float) ($p->stocks->first()->quantity ?? 0),
@@ -302,6 +351,7 @@ class OrderController extends Controller
         return view('orders.form', [
             'order' => $order,
             'token' => (string) Str::uuid(),
+            'percents' => $this->percents($request),
             'rows' => $rows,
             'customer' => $customer?->only(['id', 'name', 'phone', 'is_wholesale']),
             'canPrice' => $request->user()->role->value !== 'cashier',

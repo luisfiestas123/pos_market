@@ -60,12 +60,23 @@
                     <datalist id="moto-brands"><template x-for="b in brands()" :key="b"><option :value="b"></option></template></datalist>
                 </div>
                 <template x-for="(m, i) in selected" :key="m.brand + '|' + m.model">
-                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
+                    <div class="mt-3 border-t pt-3">
                         <input type="hidden" :name="`fitments[${i}][brand]`" :value="m.brand"><input type="hidden" :name="`fitments[${i}][model]`" :value="m.model">
-                        <span class="min-w-0 flex-1 font-medium" x-text="(m.brand + ' ' + m.model).trim()"></span>
-                        <span class="text-gray-600">Año (opcional)</span>
-                        <input type="number" inputmode="numeric" min="1950" max="2100" :name="`fitments[${i}][year_from]`" x-model="m.year_from" placeholder="Desde" aria-label="Año desde" class="w-20 rounded-lg border-gray-300">
-                        <input type="number" inputmode="numeric" min="1950" max="2100" :name="`fitments[${i}][year_to]`" x-model="m.year_to" placeholder="Hasta" aria-label="Año hasta" class="w-20 rounded-lg border-gray-300">
+                        <p class="mb-2 font-semibold" x-text="`¿De qué año es la ${m.model}?`"></p>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="y in yearsOf(m)" :key="yearText(y.from, y.to)">
+                                <button type="button" @click="setYears(m, 'saved', y)" :aria-pressed="isYear(m, y)" :class="chip(isYear(m, y))" class="rounded-full border px-4 py-3" x-text="yearText(y.from, y.to)"></button>
+                            </template>
+                            <button type="button" @click="setYears(m, 'all')" :aria-pressed="m.mode === 'all'" :class="chip(m.mode === 'all')" class="rounded-full border px-4 py-3">Todos los años</button>
+                            <button type="button" @click="setYears(m, 'custom')" :aria-pressed="m.mode === 'custom'" :class="chip(m.mode === 'custom')" class="rounded-full border border-dashed px-4 py-3">+ Poner años</button>
+                        </div>
+                        <div x-show="m.mode === 'custom'" class="mt-2">
+                            <div class="flex items-center gap-2">
+                                <label class="flex-1 text-sm">Desde<input type="number" inputmode="numeric" :name="`fitments[${i}][year_from]`" x-model="m.year_from" placeholder="2018" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-lg"></label>
+                                <label class="flex-1 text-sm">Hasta<input type="number" inputmode="numeric" :name="`fitments[${i}][year_to]`" x-model="m.year_to" placeholder="2022" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-lg"></label>
+                            </div>
+                            <p class="mt-1 text-sm text-gray-600">Si el modelo sigue igual hasta hoy, deja «Hasta» vacío.</p>
+                        </div>
                     </div>
                 </template>
             </section>
@@ -138,7 +149,7 @@
         function quickProduct() {
             const start = @js($initial);
             return {
-                types: @js($types), motos: @js($motos), colorNames: @js($colorNames),
+                types: @js($types), motos: @js($motos), years: @js((object) $years), colorNames: @js($colorNames),
                 origin: start.origin, type: start.type, name: start.name, detail: start.detail, barcode: start.barcode,
                 price: start.price, wholesale: start.wholesale, cost: start.cost === '0' ? '' : start.cost, min: start.min === '0' ? '' : start.min, stock: start.stock || 1,
                 selected: [], colors: [], allMotos: false, adding: '', extra: '', extraBrand: '', error: '', busy: false,
@@ -149,7 +160,9 @@
                         const moto = { brand: m.brand || '', model: m.model || '' };
                         if (!moto.model) return;
                         if (!this.motos.some(x => this.same(x, moto))) this.motos.unshift(moto);
-                        this.selected.push({ ...moto, year_from: m.year_from || '', year_to: m.year_to || '' });
+                        const row = { ...moto, year_from: m.year_from || '', year_to: m.year_to || '', mode: 'all' };
+                        if (row.year_from || row.year_to) row.mode = this.yearsOf(row).some(y => this.sameYears(row, y)) ? 'saved' : 'custom';
+                        this.selected.push(row);
                     });
                     start.colors.forEach(c => {
                         if (!this.colorNames.includes(c.color)) this.colorNames.unshift(c.color);
@@ -181,7 +194,27 @@
                 brands() { return [...new Set(this.motos.map(m => m.brand).filter(Boolean))]; },
                 toggleMoto(m) {
                     if (this.picked(m)) this.selected = this.selected.filter(x => !this.same(x, m));
-                    else this.selected.push({ brand: m.brand, model: m.model, year_from: '', year_to: '' });
+                    else this.selected.push({ brand: m.brand, model: m.model, year_from: '', year_to: '', mode: '' });
+                },
+                // Los años: los ya usados en esa moto, todos, o escritos a mano
+                yearsOf(m) { return this.years[(m.brand + '|' + m.model).toLowerCase()] || []; },
+                yearText(from, to) {
+                    if (from && to) return String(from) === String(to) ? String(from) : from + '–' + to;
+                    return from ? 'desde ' + from : (to ? 'hasta ' + to : '');
+                },
+                sameYears(m, y) { return String(m.year_from || '') === String(y.from || '') && String(m.year_to || '') === String(y.to || ''); },
+                isYear(m, y) { return m.mode === 'saved' && this.sameYears(m, y); },
+                setYears(m, mode, y = {}) {
+                    if (mode === 'custom' && m.mode === 'custom') return;
+                    m.mode = mode; m.year_from = y.from || ''; m.year_to = y.to || '';
+                },
+                yearError(m) {
+                    if (!m.mode) return this.origin === 'made' ? `Elige de qué año es la ${m.model}. Si entra en cualquiera, toca «Todos los años».` : '';
+                    if (m.mode !== 'custom') return '';
+                    const [from, to] = [+m.year_from || 0, +m.year_to || 0];
+                    if (!from && !to) return `Escribe los años de la ${m.model} o toca «Todos los años».`;
+                    if ([from, to].some(y => y && (y < 1950 || y > 2100 || !Number.isInteger(y)))) return 'Escribe el año con 4 números. Ej.: 2018.';
+                    return from && to && to < from ? 'El año «Hasta» no puede ser menor que «Desde».' : '';
                 },
                 addMoto() {
                     const m = { brand: this.extraBrand.trim(), model: this.extra.trim() };
@@ -212,7 +245,7 @@
                     if (this.origin === 'bought') return this.name.trim();
                     if (!this.type) return '';
                     const models = [...new Set(this.selected.map(m => m.model))].join('/');
-                    const years = this.selected.length === 1 ? [...new Set([this.selected[0].year_from, this.selected[0].year_to].filter(Boolean).map(String))].join('–') : '';
+                    const all = [...new Set(this.selected.map(m => this.yearText(m.year_from, m.year_to)))], years = all.length === 1 ? all[0] : '';
                     return [this.type, this.detail.trim(), models, years].filter(Boolean).join(' ');
                 },
                 names() { const n = this.preview(); return this.colors.length ? this.colors.map(c => n + ' ' + c.color) : [n]; },
@@ -221,6 +254,8 @@
                     if (this.busy) { e.preventDefault(); return; }
                     if (this.origin === 'bought' && !this.name.trim()) return stop('Escribe qué compraste.');
                     if (this.origin === 'made' && !this.type) return stop('Toca qué pieza es.');
+                    const badYear = this.selected.map(m => this.yearError(m)).find(Boolean);
+                    if (badYear) return stop(badYear);
                     if (this.origin === 'made' && !this.colors.length) return stop('Toca al menos un color. Si aún no está pintada, toca «Sin pintar».');
                     if (!(parseFloat(this.price) > 0)) return stop('Escribe el precio.');
                     if (parseFloat(this.wholesale) > parseFloat(this.price)) return stop('El precio por mayor no puede ser más alto que el precio.');

@@ -9,6 +9,7 @@ use App\Models\SaleItem;
 use App\Models\SalePayment;
 use App\Services\CashService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Consultas de solo lectura, limitadas a una sucursal, que alimentan al asistente.
@@ -24,6 +25,19 @@ class SalesAnalytics
     public function __construct(private int $branchId, float $igvRate = 18.0, private bool $shareNames = true)
     {
         $this->factor = 1 + $igvRate / 100;
+    }
+
+    /** Con pedidos, la ganancia se calcula igual que en Cuentas: vendido menos costo, sin separar el IGV. */
+    private function profitSql(): string
+    {
+        return config('casamarket.orders_enabled')
+            ? 'sale_items.total - sale_items.quantity * COALESCE(NULLIF(sale_items.unit_cost, 0), (SELECT p.cost_price FROM products p WHERE p.id = sale_items.product_id), 0)'
+            : self::PROFIT;
+    }
+
+    private function profitBindings(): array
+    {
+        return config('casamarket.orders_enabled') ? [] : [$this->factor];
     }
 
     private function completed(string $from, string $to): Builder
@@ -52,7 +66,7 @@ class SalesAnalytics
             ->selectRaw('COUNT(*) as c, COALESCE(SUM(discount_amount),0) as total')->first();
 
         $profit = (float) $this->items($from, $to)
-            ->selectRaw('COALESCE(SUM('.self::PROFIT.'),0) as profit', [$this->factor])->value('profit');
+            ->selectRaw('COALESCE(SUM('.$this->profitSql().'),0) as profit', $this->profitBindings())->value('profit');
 
         $count = (int) $t->c;
         $total = (float) $t->total;
@@ -83,7 +97,7 @@ class SalesAnalytics
     public function topProducts(string $from, string $to, int $limit, string $sortBy): array
     {
         return $this->items($from, $to)
-            ->selectRaw('sale_items.description as name, SUM(sale_items.quantity) as quantity, SUM(sale_items.total) as amount, SUM('.self::PROFIT.') as profit', [$this->factor])
+            ->selectRaw('sale_items.description as name, SUM(sale_items.quantity) as quantity, SUM(sale_items.total) as amount, SUM('.$this->profitSql().') as profit', $this->profitBindings())
             ->groupBy('sale_items.product_id', 'sale_items.description')
             ->orderByDesc($sortBy === 'quantity' ? 'quantity' : 'amount')
             ->limit($limit)->get()
@@ -101,13 +115,18 @@ class SalesAnalytics
             ->where('sales.branch_id', $this->branchId)->where('sales.status', 'completed')
             ->whereBetween('sales.issue_date', [$from, $to]);
 
-        $rows = (clone $base)->whereNotNull('customers.doc_number')
+        // Quien trabaja con pedidos registra a sus clientes por nombre, muchas veces sin DNI: solo «CLIENTES VARIOS» es anónimo
+        $byName = (bool) config('casamarket.orders_enabled');
+
+        $rows = (clone $base)->where(fn ($q) => $byName
+            ? $q->whereNotNull('customers.doc_number')->orWhere('customers.name', '!=', 'CLIENTES VARIOS')
+            : $q->whereNotNull('customers.doc_number'))
             ->selectRaw('customers.id, customers.name, customers.doc_type, customers.doc_number, COUNT(*) as purchases, SUM(sales.total) as total')
             ->groupBy('customers.id', 'customers.name', 'customers.doc_type', 'customers.doc_number')
             ->orderByDesc($sortBy === 'purchases' ? 'purchases' : 'total')
             ->limit($limit)->get();
 
-        $anon = (clone $base)->whereNull('customers.doc_number')
+        $anon = (clone $base)->whereNull('customers.doc_number')->when($byName, fn ($q) => $q->where('customers.name', 'CLIENTES VARIOS'))
             ->selectRaw('COUNT(*) as purchases, COALESCE(SUM(sales.total),0) as total')->first();
 
         $types = ['1' => 'DNI', '6' => 'RUC', '4' => 'CE', '7' => 'Pasaporte'];
@@ -115,7 +134,7 @@ class SalesAnalytics
         return [
             'identified_customers' => $rows->map(fn ($r) => [
                 'customer' => $this->shareNames ? $r->name : 'Cliente '.$r->id,
-                'document' => ($types[$r->doc_type] ?? 'Doc').' ***'.substr((string) $r->doc_number, -3),
+                'document' => filled($r->doc_number) ? ($types[$r->doc_type] ?? 'Doc').' ***'.substr((string) $r->doc_number, -3) : 'sin documento',
                 'purchases' => (int) $r->purchases,
                 'total_pen' => round((float) $r->total, 2),
             ])->all(),
@@ -130,7 +149,7 @@ class SalesAnalytics
     {
         $names = ['cash' => 'Efectivo', 'card' => 'Tarjeta', 'yape' => 'Yape', 'plin' => 'Plin', 'transfer' => 'Transferencia', 'other' => 'Otro'];
 
-        return SalePayment::query()->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
+        $rows = SalePayment::query()->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
             ->where('sales.branch_id', $this->branchId)->where('sales.status', 'completed')
             ->whereBetween('sales.issue_date', [$from, $to])
             ->selectRaw('sale_payments.method, COUNT(*) as payments, SUM(sale_payments.amount) as total')
@@ -139,9 +158,19 @@ class SalesAnalytics
                 // SalePayment convierte "method" en enum: hay que tomar su valor antes de usarlo como clave
                 $method = $r->method instanceof \BackedEnum ? $r->method->value : (string) $r->method;
 
-                return ['method' => $names[$method] ?? $method, 'payments' => (int) $r->payments, 'total_pen' => round((float) $r->total, 2)];
-            })
-            ->all();
+                return ['key' => $method, 'payments' => (int) $r->payments, 'total' => (float) $r->total];
+            });
+
+        // Los adelantos y abonos de pedidos también son dinero cobrado
+        if (config('casamarket.orders_enabled')) {
+            $rows = $rows->toBase()->concat(DB::table('order_payments as p')->join('orders as o', 'o.id', '=', 'p.order_id')
+                ->where('o.branch_id', $this->branchId)->whereNull('p.voided_at')->whereBetween('p.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
+                ->selectRaw('p.method, COUNT(*) as payments, SUM(p.amount) as total')->groupBy('p.method')->get()
+                ->map(fn ($r) => ['key' => $r->method, 'payments' => (int) $r->payments, 'total' => (float) $r->total]));
+        }
+
+        return $rows->groupBy('key')->map(fn ($g, $key) => ['method' => $names[$key] ?? $key, 'payments' => $g->sum('payments'), 'total_pen' => round($g->sum('total'), 2)])
+            ->sortByDesc('total_pen')->values()->all();
     }
 
     public function salesByHour(string $from, string $to): array

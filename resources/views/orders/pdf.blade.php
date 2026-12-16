@@ -25,7 +25,7 @@
 <table class="items">
     <thead><tr><th style="width:12%">Cant.</th><th>Descripción</th><th class="r" style="width:18%">Precio</th><th class="r" style="width:18%">Importe</th></tr></thead>
     <tbody>@foreach ($order->items as $i)
-        <tr><td>{{ $i->quantity + 0 }}</td><td>{{ $i->description }}</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format(round($i->quantity * $i->unit_price, 2), 2) }}</td></tr>
+        <tr><td>{{ $i->quantity + 0 }}</td><td>{{ $i->description }}@if ($i->notes)<br><span style="color:#555;">{{ $i->notes }}</span>@endif</td><td class="r">{{ number_format($i->unit_price, 2) }}</td><td class="r">{{ number_format(round($i->quantity * $i->unit_price, 2), 2) }}</td></tr>
     @endforeach</tbody>
 </table>
 <table style="margin-top:10px;"><tr><td style="width:60%; vertical-align:top;">@if ($order->notes)<b>Notas:</b> {!! nl2br(e($order->notes)) !!}@endif</td><td><table>

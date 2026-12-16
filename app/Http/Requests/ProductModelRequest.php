@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Models\ProductFitment;
 use App\Services\ProductCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -151,15 +152,12 @@ class ProductModelRequest extends FormRequest
         return is_string($value) ? trim($value) : '';
     }
 
-    /** «Bross 125 2018–2022» o «Bross/NXR». Los años solo si es una sola moto, para que el nombre no sea larguísimo. */
+    /** «Bross 125 2018–2022», «Bross desde 2018» o «Bross/NXR». Los años van si son los mismos para todas las motos. */
     private function motorcycles(array $fitments): string
     {
         $models = implode('/', array_unique(array_filter(array_column($fitments, 'model'))));
-        if (count($fitments) !== 1) {
-            return $models;
-        }
-        ['year_from' => $from, 'year_to' => $to] = $fitments[0];
+        $years = array_unique(array_map(fn ($f) => ProductFitment::years($f['year_from'], $f['year_to']), $fitments));
 
-        return trim($models.' '.implode('–', array_unique(array_filter([$from, $to]))));
+        return trim($models.' '.(count($years) === 1 ? reset($years) : ''));
     }
 }

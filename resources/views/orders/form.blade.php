@@ -68,6 +68,7 @@
                             <label class="text-xs text-gray-600">Precio S/<input type="number" inputmode="decimal" step="0.01" min="0.01" :value="price(r)" @change="setPrice(r, $event)" :readonly="!canPrice" class="mt-1 block w-28 rounded-lg border-gray-300 text-right text-base text-black read-only:bg-gray-50"></label>
                             <span class="ml-auto w-24 text-right font-semibold" x-text="'S/ ' + line(r).toFixed(2)"></span>
                             <button type="button" @click="rows.splice(i, 1)" class="h-11 w-9 text-red-600" aria-label="Quitar">✕</button>
+                            <input :name="`items[${i}][notes]`" x-model="r.note" maxlength="300" placeholder="Cómo lo quiere (opcional): rojo mate, sin faro…" aria-label="Detalle de la pieza para el taller" class="basis-full rounded-lg border-gray-300 text-sm">
                         </li>
                     </template>
                 </ul>
@@ -78,20 +79,30 @@
             <section class="grid gap-4 rounded-xl bg-white p-4 shadow sm:grid-cols-2">
                 <label>Fecha de entrega<input type="date" name="promised_date" value="{{ old('promised_date', $order->promised_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
                 <label>Fecha límite de pago (si es al crédito)<input type="date" name="payment_due_date" value="{{ old('payment_due_date', $order->payment_due_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
-                <label class="sm:col-span-2">Notas<textarea name="notes" rows="2" maxlength="1000" placeholder="Color exacto, calcomanías, dirección de envío…" class="mt-1 w-full rounded-lg border-gray-300">{{ old('notes', $order->notes) }}</textarea></label>
+                <label class="flex items-center gap-3 rounded-lg border border-red-700 px-4 py-3 font-semibold text-red-700 sm:col-span-2"><input type="checkbox" name="is_urgent" value="1" @checked(old('is_urgent', $order->is_urgent)) class="h-6 w-6 rounded border-red-700 text-red-700">Es urgente</label>
+                <label class="sm:col-span-2">Indicaciones para el taller <span class="text-sm text-gray-600">(el cliente también las ve en su PDF; no escribas precios)</span><textarea name="notes" rows="2" maxlength="1000" placeholder="Calcomanías, acabado, con o sin base…" class="mt-1 w-full rounded-lg border-gray-300">{{ old('notes', $order->notes) }}</textarea></label>
             </section>
 
             @unless ($order->exists)
                 <section class="rounded-xl bg-white p-4 shadow">
                     <h3 class="font-semibold">Adelanto <span class="text-sm font-normal text-gray-500">(o elige solo el medio, si paga todo)</span></h3>
                     <div class="mt-2 flex flex-wrap gap-2">
-                        <template x-for="p in [30, 50, 100]" :key="p">
-                            <button type="button" @click="advance = (Math.round(total * p) / 100).toFixed(2)" :disabled="!total" class="rounded-lg border border-gray-300 px-4 py-2 disabled:opacity-50" x-text="p + '%'"></button>
+                        <template x-for="p in percents" :key="p">
+                            <button type="button" @click="usePercent(p)" :disabled="!total" :aria-pressed="!other && +percent === p" :class="!other && +percent === p ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-lg border px-4 py-3 disabled:opacity-50" x-text="p + '%' + (p === percents[0] ? ' (habitual)' : '')"></button>
                         </template>
-                        <button type="button" @click="advance = ''" class="rounded-lg border border-gray-300 px-4 py-2">Sin adelanto</button>
+                        <button type="button" @click="other = true; percent = ''; advance = ''; $nextTick(() => $refs.percent.focus())" :disabled="!total" :aria-pressed="other" :class="other ? 'border-ink bg-ink text-white' : 'border-gray-500 bg-white'" class="rounded-lg border border-dashed px-4 py-3 disabled:opacity-50">Otro %</button>
+                        <button type="button" @click="noAdvance()" class="rounded-lg border border-gray-300 px-4 py-3">Sin adelanto</button>
+                    </div>
+                    <input type="hidden" name="advance_percent" :value="percent" :disabled="!(+percent > 0)">
+                    <div x-show="other" x-cloak class="mt-3 rounded-lg bg-gray-50 p-3">
+                        <label class="flex items-center gap-2">Porcentaje
+                            <input type="number" inputmode="decimal" step="any" x-ref="percent" :value="percent" @input="percent = $event.target.value; applyPercent()" class="w-24 rounded-lg border-gray-300 py-3 text-center text-lg"> %</label>
+                        @if ($canPrice)
+                            <label class="mt-3 flex items-center gap-2"><input type="checkbox" name="save_percent" value="1" x-model="savePercent" :disabled="!other" class="h-5 w-5 rounded border-gray-400">Usar siempre este porcentaje desde ahora</label>
+                        @endif
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <label class="text-sm">Monto S/<input type="number" inputmode="decimal" step="0.01" min="0" name="advance" x-model="advance" class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
+                        <label class="text-sm">Monto S/<input type="number" inputmode="decimal" step="0.01" min="0" name="advance" x-model="advance" @input="if (!other) percent = ''" class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
                         <label class="text-sm">Medio<select name="advance_method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected(old('advance_method', 'yape') === $k)>{{ $v }}</option>@endforeach</select></label>
                     </div>
                     <p class="mt-2 text-sm text-gray-600" x-show="total > 0" x-text="'Saldo: S/ ' + Math.max(0, total - (parseFloat(advance) || 0)).toFixed(2)"></p>
@@ -119,6 +130,20 @@
                 rows: @js($rows), customer: @js($customer), canPrice: @js($canPrice),
                 isNew: @js(filled(old('new_customer_name'))), newName: @js(old('new_customer_name', '')), newPhone: @js(old('new_customer_phone', '')),
                 custQ: '', custResults: [], q: '', results: [], message: '', error: '', busy: false, advance: @js(old('advance', '')),
+                percents: @js($percents), percent: @js(old('advance_percent', '')), other: false, savePercent: @js((bool) old('save_percent')),
+
+                init() {
+                    this.other = this.percent !== '' && !this.percents.includes(+this.percent);
+                    // Si se agrega un producto o cambia un precio, el adelanto se vuelve a calcular con el mismo porcentaje
+                    this.$watch('total', () => this.applyPercent());
+                },
+                usePercent(p) { this.other = false; this.savePercent = false; this.percent = p; this.applyPercent(); },
+                noAdvance() { this.other = false; this.savePercent = false; this.percent = ''; this.advance = ''; },
+                applyPercent() {
+                    const p = parseFloat(this.percent);
+                    if (p > 0 && p <= 100) this.advance = (Math.round(this.total * p) / 100).toFixed(2);
+                    else if (this.other) this.advance = '';
+                },
 
                 auto(normal, wholesale) { return this.customer && this.customer.is_wholesale && wholesale ? wholesale : normal; },
                 price(r) { return r.special || this.auto(r.normal, r.wholesale); },
@@ -177,7 +202,7 @@
                 add(p) {
                     const row = this.rows.find(r => r.id === p.id);
                     if (row) row.qty = (+row.qty || 0) + 1;
-                    else this.rows.push({ track: p.track_stock, id: p.id, name: p.name, qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
+                    else this.rows.push({ track: p.track_stock, id: p.id, name: p.name, note: '', qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
                     this.q = ''; this.results = []; this.message = '';
                 },
                 submit(e) {
@@ -188,6 +213,7 @@
                     if (this.rows.some(r => !(+r.qty > 0))) return stop('Revisa la cantidad de cada producto.');
                     const short = this.$refs.mode.value === 'complete' && this.rows.find(r => r.track !== false && r.stock < +r.qty);
                     if (short) return stop(`Solo hay ${short.stock} de «${short.name}». Regístralo en Entrada al almacén o toca «Confirmar pedido».`);
+                    if (this.other && (this.savePercent || this.percent !== '') && !(+this.percent >= 1 && +this.percent <= 100)) return stop('El porcentaje de adelanto debe estar entre 1 y 100.');
                     if (this.$refs.mode.value === 'confirm' && (parseFloat(this.advance) || 0) > this.total) return stop('El adelanto no puede ser mayor que el total.');
                     this.error = ''; this.busy = true;
                 },

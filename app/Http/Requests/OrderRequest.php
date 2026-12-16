@@ -25,10 +25,14 @@ class OrderRequest extends FormRequest
             'items.*.product_id' => ['required', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
             'items.*.unit_price' => ['nullable', 'numeric', 'gt:0', 'max:999999'],
+            'items.*.notes' => ['nullable', 'string', 'max:300'],
+            'is_urgent' => ['nullable', 'boolean'],
             'promised_date' => ['nullable', 'date'],
             'payment_due_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'advance' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'advance_percent' => ['nullable', 'numeric', 'min:1', 'max:100', 'required_if_accepted:save_percent'],
+            'save_percent' => ['nullable', 'boolean'],
             'advance_method' => ['nullable', Rule::enum(PaymentMethod::class)],
             'advance_reference' => ['nullable', 'string', 'max:100'],
         ];
@@ -39,7 +43,9 @@ class OrderRequest extends FormRequest
         return [
             'customer_id.required_without' => 'Elige un cliente o escribe el nombre de uno nuevo.',
             'items.required' => 'Agrega al menos un producto.',
+            'items.*.notes.*' => 'El detalle de una pieza es demasiado largo.',
             'items.*.quantity.*' => 'Revisa la cantidad de cada producto.',
+            'advance_percent.*' => 'El porcentaje de adelanto debe estar entre 1 y 100.',
             'items.*.unit_price.*' => 'Revisa el precio de cada producto.',
         ];
     }

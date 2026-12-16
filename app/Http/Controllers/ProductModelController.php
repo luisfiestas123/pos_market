@@ -24,6 +24,7 @@ class ProductModelController extends Controller
         return view('products.model', [
             'types' => $this->types(),
             'motos' => $this->motorcycles(),
+            'years' => $this->years(),
             'colorNames' => $this->colors(),
             'initial' => [
                 'origin' => $text('origin', $request->query('origin') === 'bought' ? 'bought' : 'made'),
@@ -39,7 +40,7 @@ class ProductModelController extends Controller
     /** Primero lo que ya usa el negocio (lo más usado adelante) y después las sugerencias que falten. */
     private function types(): array
     {
-        $used = Category::active()->has('products')->withCount('products')->orderByDesc('products_count')->limit(30)->pluck('name');
+        $used = Category::active()->has('products')->withCount('products')->orderByDesc('products_count')->limit(30)->pluck('name')->reject(fn ($n) => $n === 'General');
         $hidden = Category::where('is_active', false)->pluck('name');
 
         return $this->withSuggestions($used, collect(config('casamarket.part_types'))->diff($hidden));
@@ -63,6 +64,17 @@ class ProductModelController extends Controller
 
             return ['brand' => trim($brand), 'model' => trim($model)];
         }, $this->withSuggestions($used, collect(config('casamarket.moto_models'))));
+    }
+
+    /** Años ya usados por cada moto, para elegirlos con un toque. @return array<string,array<int,array{from:?int,to:?int}>> */
+    private function years(): array
+    {
+        return ProductFitment::select('brand', 'model', 'year_from', 'year_to')->distinct()
+            ->where(fn ($q) => $q->whereNotNull('year_from')->orWhereNotNull('year_to'))
+            ->orderByDesc('year_from')->orderByDesc('year_to')->limit(500)->get()
+            ->groupBy(fn ($f) => mb_strtolower(trim((string) $f->brand).'|'.trim($f->model)))
+            ->map(fn ($rows) => $rows->take(8)->map(fn ($f) => ['from' => $f->year_from, 'to' => $f->year_to])->values()->all())
+            ->all();
     }
 
     private function withSuggestions($used, $suggested): array

@@ -30,16 +30,22 @@
         }
     }
 
-    // Modo simple: lo de todos los días a la vista y el resto dentro de «Más» (mismos permisos)
+    // Modo simple: grupos por tarea (mismos permisos). Categorías no aparece: el tipo se elige al crear el producto
     $simple = (bool) config('casamarket.simple_mode');
     if ($simple) {
         $all = collect($menu)->flatten(1)->keyBy(0);
-        $daily = collect(['orders.index', 'production.index', 'products.index', 'customers.index', 'cash.index']);
-        $menu = ['Día a día' => [['pos.index', 'Venta rápida'], ...$daily->filter(fn ($r) => $all->has($r))->map(fn ($r) => $all[$r])->values()->all()]];
+        $all['pos.index'] = ['pos.index', 'Venta rápida'];
         if (in_array($role, ['admin', 'manager'])) {
-            $menu['Día a día'][] = ['accounts.index', 'Cuentas'];
+            $all['accounts.index'] = ['accounts.index', 'Cuentas'];
         }
-        $menu['Más'] = $all->except($daily->all())->values()->all();
+        $pick = fn (array $routes) => collect($routes)->filter(fn ($r) => $all->has($r))->map(fn ($r) => $all[$r])->values()->all();
+        $menu = array_filter([
+            'Ventas' => $pick(['orders.index', 'pos.index', 'customers.index', 'sales.index']),
+            'Almacén' => $pick(['products.index', 'production.index', 'inventory.index', 'labels.index']),
+            'Dinero' => $pick(['cash.index', 'accounts.index', 'assistant.index']),
+            'Compras y reportes' => $pick(['purchases.index', 'suppliers.index', 'reports.sales']),
+            'Ajustes' => $menu['Ajustes'] ?? [],
+        ]);
     }
     $mainRoute = $simple && config('casamarket.orders_enabled') ? 'orders.create' : 'pos.index';
     $mainLabel = $mainRoute === 'orders.create' ? 'Nuevo pedido' : 'Vender';
@@ -99,9 +105,8 @@
         $activeGroup = (string) array_key_first($menu);
     }
 
-    if ($activeGroup === '' && $simple) {
-        $activeGroup = 'Día a día';
-    }
+    // En modo simple lo diario queda siempre abierto; lo demás se abre al tocarlo
+    $openGroups = array_values(array_intersect(array_keys($menu), [...($simple ? ['Ventas', 'Almacén', 'Dinero'] : []), $activeGroup]));
 
     $company = $user->branch?->company?->trade_name ?: config('app.name');
     $roleLabel = ['admin' => 'Administrador', 'manager' => 'Encargado', 'cashier' => 'Cajero'][$role] ?? $role;
@@ -135,7 +140,7 @@
     </div>
 
     {{-- Opciones. Los grupos se abren y cierran; la barra de desplazamiento nunca se ve (ver .sidebar-scroll en app.css) --}}
-    <nav x-data="{ group: @js($activeGroup) }" class="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2" aria-label="Menú principal">
+    <nav x-data="{ open: @js($openGroups), many: @js($simple), toggleGroup(g) { const on = this.open.includes(g); this.open = this.many ? (on ? this.open.filter(x => x !== g) : [...this.open, g]) : (on ? [] : [g]); } }" class="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2" aria-label="Menú principal">
         {{-- Vender --}}
         <a href="{{ route($mainRoute) }}" title="{{ $mainLabel }}"
            :class="collapsed ? 'lg:justify-center lg:px-0' : ''"
@@ -157,16 +162,16 @@
         {{-- Grupos por rol --}}
         @foreach ($menu as $label => $items)
             <div class="mt-1">
-                <button type="button" @click="group = group === @js($label) ? '' : @js($label)"
-                        :class="collapsed ? 'lg:hidden' : ''" :aria-expanded="group === @js($label)"
+                <button type="button" @click="toggleGroup(@js($label))"
+                        :class="collapsed ? 'lg:hidden' : ''" :aria-expanded="open.includes(@js($label))"
                         class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white">
                     <span>{{ $label }}</span>
-                    <svg class="h-4 w-4 transition-transform" :class="group === @js($label) ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    <svg class="h-4 w-4 transition-transform" :class="open.includes(@js($label)) ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
                 {{-- Con el menú contraído (solo íconos) se muestran todos, separados por una línea --}}
                 <div x-show="collapsed" class="mx-3 my-2 hidden border-t border-white/10 lg:block"></div>
 
-                <div x-show="group === @js($label)" :class="collapsed ? 'lg:!block' : ''" class="space-y-0.5">
+                <div x-show="open.includes(@js($label))" :class="collapsed ? 'lg:!block' : ''" class="space-y-0.5">
                     @foreach ($items as [$route, $text])
                         @php($active = $isActive($route))
                         <a href="{{ route($route) }}" title="{{ $text }}"

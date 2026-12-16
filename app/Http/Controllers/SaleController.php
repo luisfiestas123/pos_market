@@ -32,6 +32,10 @@ class SaleController extends Controller
 
     public function index(Request $request): View
     {
+        if (config('casamarket.simple_mode')) {
+            return app()->call(SalesHistoryController::class);
+        }
+
         $sales = $this->visible($request)
             ->with('customer', 'user')
             ->when($request->filled('type'), fn ($q) => $q->where('document_type', $request->type))

@@ -67,12 +67,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->controller(\App\Http\Controllers\OrderController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('to-make', 'toMake')->name('to-make');
+            Route::get('workshop', 'workshop')->name('workshop');
+            Route::get('workshop/pdf', 'workshopPdf')->name('workshop.pdf');
             Route::get('create', 'create')->name('create');
             Route::post('/', 'store')->name('store')->middleware('throttle:30,1');
             Route::get('{order}', 'show')->name('show');
             Route::get('{order}/pdf', 'pdf')->name('pdf');
             Route::post('{order}/confirm', 'confirm')->name('confirm');
             Route::post('{order}/status', 'status')->name('status');
+            Route::post('{order}/urgent', 'urgent')->name('urgent');
             Route::post('{order}/payments', 'pay')->name('pay')->middleware('throttle:30,1');
             Route::post('{order}/deliver', 'deliver')->name('deliver')->middleware('throttle:30,1');
 

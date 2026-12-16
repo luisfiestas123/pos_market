@@ -11,6 +11,8 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,7 +40,7 @@ class OrderService
                 'status' => $confirm ? 'confirmed' : 'quote', 'confirmed_at' => $confirm ? now() : null,
                 'total' => $total, 'owed_total' => $confirm ? $total : 0,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
-                'notes' => $data['notes'] ?? null,
+                'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
             ]);
             $order->items()->createMany($items);
 
@@ -48,6 +50,80 @@ class OrderService
 
             return $order;
         });
+    }
+
+    /** Qué hay que fabricar: lo pendiente de los pedidos confirmados menos lo que ya hay en stock. */
+    public function toMake(int $branchId): Collection
+    {
+        return DB::table('order_items as oi')
+            ->join('orders as o', 'o.id', '=', 'oi.order_id')
+            ->join('products as p', 'p.id', '=', 'oi.product_id')
+            ->leftJoin('product_stocks as s', fn ($j) => $j->on('s.product_id', '=', 'p.id')->where('s.branch_id', $branchId))
+            ->where('o.branch_id', $branchId)->whereIn('o.status', Order::ACTIVE)
+            ->groupBy('p.id', 'p.name', 'p.code', 's.quantity')
+            ->havingRaw('SUM(oi.quantity - oi.delivered_quantity) > 0')
+            ->selectRaw('p.id, p.name, p.code, COALESCE(s.quantity, 0) as stock, SUM(oi.quantity - oi.delivered_quantity) as pending, MIN(o.promised_date) as first_date, COUNT(DISTINCT o.id) as orders_count')
+            ->get()
+            ->map(function ($r) {
+                $r->missing = max(0, round((float) $r->pending - max(0, (float) $r->stock), 3));
+
+                return $r;
+            })
+            ->sortBy([fn ($a, $b) => ($b->missing > 0) <=> ($a->missing > 0), fn ($a, $b) => ($a->first_date ?? '9999') <=> ($b->first_date ?? '9999')])->values();
+    }
+
+    /**
+     * Hoja del taller: lo que falta hacer, sin ningún dato de dinero ni teléfono.
+     * Lo urgente, lo atrasado y lo que no tiene fecha sale siempre, para que nada se pierda.
+     *
+     * @return Collection<int,array<string,mixed>>
+     */
+    public function workshop(int $branchId, ?Carbon $until = null): Collection
+    {
+        $orders = Order::where('branch_id', $branchId)->whereIn('status', Order::ACTIVE)
+            ->with(['customer', 'items.product.fitments', 'items.product.stocks' => fn ($q) => $q->where('branch_id', $branchId)])
+            ->orderByRaw('promised_date IS NULL, promised_date')->orderBy('id')->get()
+            ->sortByDesc(fn (Order $o) => $o->is_urgent || $o->isLate() ? 1 : 0)->values();
+
+        // El stock se reparte en orden de entrega. Lo de los pedidos ya listos está apartado
+        $free = [];
+        foreach ($orders->flatMap->items as $i) {
+            $free[$i->product_id] ??= max(0.0, (float) ($i->product?->stocks->first()->quantity ?? 0));
+        }
+        foreach ($orders->where('status', 'ready')->flatMap->items as $i) {
+            $free[$i->product_id] = max(0.0, $free[$i->product_id] - $i->pending());
+        }
+
+        return $orders->where('status', '!=', 'ready')
+            ->filter(fn (Order $o) => $until === null || $o->is_urgent || $o->promised_date === null || $o->promised_date->lte($until))
+            ->map(function (Order $o) use (&$free) {
+                $items = $o->items->filter(fn ($i) => $i->pending() > 0)->map(function ($i) use (&$free) {
+                    $pending = $i->pending();
+                    $ready = $i->product?->track_stock ? min($pending, $free[$i->product_id]) : 0.0;
+                    $free[$i->product_id] -= $ready;
+
+                    return [
+                        'name' => $i->description, 'pending' => $pending, 'ready' => $ready, 'make' => round($pending - $ready, 3),
+                        'color' => $i->product?->color, 'motorcycles' => $i->product?->fitmentLabel() ?: null, 'notes' => self::withoutAmounts($i->notes),
+                    ];
+                })->values()->all();
+
+                return [
+                    'id' => $o->id, 'number' => $o->number, 'customer' => $o->customer->name, 'status' => $o->status_label, 'date' => $o->promised_date,
+                    'urgent' => $o->is_urgent, 'late' => $o->isLate(), 'notes' => self::withoutAmounts($o->notes), 'items' => $items,
+                ];
+            })->filter(fn ($o) => $o['items'] !== [])->values();
+    }
+
+    /** Quita montos escritos en las notas («S/ 150», «150 soles»): el taller no debe ver precios. */
+    public static function withoutAmounts(?string $text): ?string
+    {
+        if (blank($text)) {
+            return null;
+        }
+        $number = '\d+(?:[.,]\d+)*';
+
+        return trim(preg_replace("~(?:\bS\s?/\.?|\\$)\s*{$number}|\b{$number}\s*(?:nuevos\s+)?soles\b~iu", '[monto]', $text) ?? '') ?: null;
     }
 
     /** Paga todo y se lo lleva: crea el pedido, cobra y entrega en un solo paso. Si falta stock, no se guarda nada. */
@@ -90,7 +166,7 @@ class OrderService
             $order->update([
                 'customer_id' => $customer->id, 'total' => $total, 'owed_total' => $order->status === 'quote' ? 0 : $total,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
-                'notes' => $data['notes'] ?? null,
+                'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
             ]);
 
             return $order;
@@ -300,7 +376,7 @@ class OrderService
                 throw new SaleException("{$product->name} no tiene precio de venta.");
             }
 
-            return ['product_id' => $product->id, 'description' => $product->name, 'quantity' => $qty, 'unit_price' => $price, 'price_type' => $type, 'list_price' => $list];
+            return ['product_id' => $product->id, 'description' => $product->name, 'quantity' => $qty, 'unit_price' => $price, 'price_type' => $type, 'list_price' => $list, 'notes' => filled($row['notes'] ?? null) ? trim($row['notes']) : null];
         }, array_values($rows));
     }
 

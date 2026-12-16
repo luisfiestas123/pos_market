@@ -156,6 +156,30 @@ class ProductModelTest extends TestCase
         $this->assertContains('Negro mate', $view->viewData('colorNames'));
     }
 
+    public function test_years_tell_apart_the_same_piece_and_are_offered_again(): void
+    {
+        $save = fn (array ...$motos) => $this->quick(['type_name' => 'Coleta', 'colors' => [['color' => 'Rojo', 'stock' => 1]], 'fitments' => $motos])->assertSessionHasNoErrors();
+        $bross = fn ($from, $to) => ['brand' => 'Honda', 'model' => 'Bross', 'year_from' => $from, 'year_to' => $to];
+        $nxr = ['model' => 'NXR'] + $bross(2018, 2022);
+
+        $save($bross(2012, 2017));
+        $save($bross(2018, ''));
+        $save($bross(2010, 2010));
+        $save($bross('', ''));
+        $save($bross(2018, 2022), $nxr);
+        $save($bross(2012, 2017), $nxr); // años distintos: no van en el nombre
+
+        $this->assertSame([
+            'Coleta Bross 2012–2017 Rojo', 'Coleta Bross desde 2018 Rojo', 'Coleta Bross 2010 Rojo', 'Coleta Bross Rojo',
+            'Coleta Bross/NXR 2018–2022 Rojo', 'Coleta Bross/NXR Rojo',
+        ], Product::orderBy('id')->pluck('name')->all());
+
+        $years = $this->actingAs($this->admin)->get(route('products.model.create'))->assertOk()->viewData('years');
+        $this->assertEqualsCanonicalizing([
+            ['from' => 2018, 'to' => 2022], ['from' => 2018, 'to' => null], ['from' => 2012, 'to' => 2017], ['from' => 2010, 'to' => 2010],
+        ], $years['honda|bross']);
+    }
+
     public function test_quick_form_saves_a_bought_accessory(): void
     {
         $data = ['origin' => 'bought', 'type_name' => 'Accesorio', 'name' => 'Espejo universal', 'barcode' => '7751234567890', 'stock' => 5, 'sale_price' => 25, 'cost_price' => 12];

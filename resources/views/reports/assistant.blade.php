@@ -1,3 +1,14 @@
+@php
+    $suggestions = ['Dame un resumen de hoy',
+                    '¿Cuánto vendió cada cajero hoy?',
+                    'Prepárame las ventas del mes en Excel',
+                    '¿Cómo van las ventas de esta semana comparadas con la pasada?',
+                    '¿Cuáles son los 5 productos más vendidos del mes?',
+                    '¿Qué clientes compraron más esta semana?',
+                    '¿A qué hora vendo más?',
+                    '¿Qué productos se están por agotar?',
+                    '¿Cómo van mis comprobantes con SUNAT?',];
+@endphp
 <x-app-layout>
     <x-slot name="header"><h2 class="text-xl font-semibold">Asistente del negocio</h2></x-slot>
 
@@ -18,7 +29,7 @@
             <div x-ref="log" class="flex-1 space-y-3 overflow-y-auto p-4">
                 <div x-show="!messages.length" class="space-y-3 text-gray-600">
                     <p class="text-lg font-semibold text-gray-800">¿Qué quieres saber de tu negocio?</p>
-                    <p class="text-sm">Pregúntame por tus ventas, clientes, productos, stock o por lo que vendió cada cajero. También puedo prepararte un informe en Excel, Word o PDF. Puedes escribir o hablar con el micrófono 🎙️.</p>
+                    <p class="text-sm">{{ config('casamarket.orders_enabled') ? 'Pregúntame por pedidos, stock, ventas, clientes, deudas, gastos o ganancias.' : 'Pregúntame por tus ventas, clientes, productos, stock o por lo que vendió cada cajero.' }} También puedo prepararte un informe en Excel, Word o PDF. Puedes escribir o hablar con el micrófono 🎙️.</p>
                     <div class="flex flex-wrap gap-2">
                         <template x-for="s in suggestions" :key="s">
                             <button type="button" @click="send(s)" class="rounded-full border px-3 py-1 text-sm hover:bg-gray-50" x-text="s"></button>
@@ -88,17 +99,10 @@
                 listening: false, speaking: false, sttOk: false, ttsOk: false,
                 speak: true, autoSend: true, heardFinal: false, recog: null, voice: null,
                 micWarn: '', micTimer: null, gotText: false, manualStop: false,
-                suggestions: [
-                    'Dame un resumen de hoy',
-                    '¿Cuánto vendió cada cajero hoy?',
-                    'Prepárame las ventas del mes en Excel',
-                    '¿Cómo van las ventas de esta semana comparadas con la pasada?',
-                    '¿Cuáles son los 5 productos más vendidos del mes?',
-                    '¿Qué clientes compraron más esta semana?',
-                    '¿A qué hora vendo más?',
-                    '¿Qué productos se están por agotar?',
-                    '¿Cómo van mis comprobantes con SUNAT?',
-                ],
+                suggestions: @js(config('casamarket.orders_enabled') ? [
+                    '¿Cómo va el negocio?', '¿Qué pedidos tengo que entregar esta semana?', '¿Quién me debe y cuánto?', '¿Cuánto cobré y cuánto gasté este mes?',
+                    '¿Qué falta fabricar?', '¿Cuánto stock tengo y cuánto vale?', '¿Cuáles son mis mejores clientes del mes?', 'Prepárame el inventario en Excel',
+                ] : $suggestions),
                 toolNames: {
                     sales_summary: 'ventas', compare_periods: 'comparación', top_products: 'productos', top_customers: 'clientes',
                     sales_by_user: 'ventas por usuario', users_list: 'usuarios', export_report: 'documento',

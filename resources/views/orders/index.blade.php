@@ -4,8 +4,9 @@
     <div class="mx-auto max-w-4xl space-y-4 p-4">
         @include('partials.flash')
 
-        <div class="flex gap-2">
-            <a href="{{ route('orders.create') }}" class="flex-1 rounded-xl bg-green-600 px-4 py-3 text-center font-semibold text-white">Nuevo pedido o cotización</a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('orders.create') }}" class="flex-1 basis-full sm:basis-0 rounded-xl bg-green-600 px-4 py-3 text-center font-semibold text-white">Nuevo pedido o cotización</a>
+            <a href="{{ route('orders.workshop') }}" class="rounded-xl border border-gray-300 bg-white px-4 py-3 text-center font-medium">Hoja del taller</a>
             <a href="{{ route('orders.to-make') }}" class="rounded-xl border border-gray-300 bg-white px-4 py-3 text-center font-medium">Por fabricar</a>
         </div>
 
@@ -49,7 +50,7 @@
                     <a href="{{ route('orders.show', $o) }}" class="block rounded-xl bg-white p-4 shadow hover:bg-gray-50">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="truncate font-semibold">{{ $o->customer->name }}</p>
+                                <p class="truncate font-semibold">@if ($o->is_urgent && ($o->isActive() || $o->status === 'quote'))<span class="mr-1 rounded-full bg-red-700 px-2 py-0.5 text-xs font-medium text-white">Urgente</span>@endif{{ $o->customer->name }}</p>
                                 <p class="text-sm text-gray-600">{{ $o->number }} · {{ $o->items->take(2)->map(fn ($i) => ($i->quantity + 0).' '.$i->description)->implode(', ') }}{{ $o->items->count() > 2 ? ' y '.($o->items->count() - 2).' más' : '' }}</p>
                             </div>
                             <span class="flex-none rounded-full px-2 py-1 text-xs font-medium {{ $badge[$o->status] }}">{{ $o->status_label }}</span>

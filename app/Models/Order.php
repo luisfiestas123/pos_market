@@ -18,10 +18,11 @@ class Order extends Model
 
     protected $fillable = [
         'branch_id', 'user_id', 'customer_id', 'status', 'total', 'owed_total', 'paid_amount',
-        'promised_date', 'payment_due_date', 'notes', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
+        'promised_date', 'payment_due_date', 'notes', 'is_urgent', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
     ];
 
     protected $casts = [
+        'is_urgent' => 'boolean',
         'total' => 'decimal:2', 'owed_total' => 'decimal:2', 'paid_amount' => 'decimal:2',
         'promised_date' => 'date', 'payment_due_date' => 'date',
         'confirmed_at' => 'datetime', 'delivered_at' => 'datetime', 'cancelled_at' => 'datetime',
@@ -79,6 +80,11 @@ class Order extends Model
     public function isActive(): bool
     {
         return in_array($this->status, self::ACTIVE, true);
+    }
+
+    public function isLate(): bool
+    {
+        return $this->isActive() && $this->promised_date !== null && $this->promised_date->lt(today());
     }
 
     /** Lo que falta cobrar. */

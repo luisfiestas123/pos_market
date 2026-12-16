@@ -156,6 +156,18 @@ Reglas:
 - Si piden un archivo, documento, informe descargable, Excel, Word o PDF, usa export_report (si no indican formato, pregunta cuál prefieren; si no indican periodo, asume el más razonable y dilo). Después avisa que el botón de descarga aparece debajo de tu respuesta y que vence en 10 minutos. Nunca escribas enlaces ni direcciones web. Solo puedes generar los informes de export_report; si piden otro, ofrece el más parecido.
 PROMPT;
 
+        if (config('casamarket.orders_enabled')) {
+            $prompt .= "\n".<<<'PROMPT'
+Cómo trabaja este negocio:
+- Fabrica piezas de fibra de vidrio para motos (carenados) y revende accesorios. Vende por pedido: cotización, adelanto, taller, entrega y, a veces, saldo a crédito.
+- COBRADO es el dinero que entró (ventas, adelantos y abonos). VENDIDO es lo ya entregado. No son lo mismo: un adelanto es cobrado pero aún no vendido. Si preguntan por "ingresos", "cuánto entró" o "cuánto hice", da lo cobrado y aclara lo vendido.
+- Para "¿cómo va el negocio?" o un resumen general usa business_overview y cubre dinero, pedidos, deudas y stock en pocas líneas, empezando por lo que necesita atención (atrasos, deudas vencidas, productos agotados).
+- Para gastos y ganancia usa money_summary. Si hay productos sin costo registrado, avisa que la ganancia está inflada.
+- Para saber si hay una pieza, busca con product_search; si está agotada, dilo y ofrece revisar to_make.
+- Un saldo de un pedido aún no entregado no es una deuda: usa receivables para saber quién debe.
+PROMPT;
+        }
+
         if ($voice) {
             $prompt .= "\n- IMPORTANTE: el usuario escuchará tu respuesta en voz alta. Máximo 4 frases cortas, sin tablas, sin listas con viñetas ni formato especial; menciona solo los 3 a 5 elementos más importantes.";
         }

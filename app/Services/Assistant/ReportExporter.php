@@ -28,7 +28,7 @@ use PhpOffice\PhpWord\SimpleType\Jc;
  */
 class ReportExporter
 {
-    public const REPORTS = ['sales', 'sales_detail', 'top_products', 'sales_by_user', 'payment_methods', 'low_stock'];
+    public const REPORTS = ['sales', 'sales_detail', 'top_products', 'sales_by_user', 'payment_methods', 'low_stock', 'stock', 'orders', 'receivables', 'accounts'];
     public const FORMATS = ['xlsx', 'docx', 'pdf'];
     public const LINK_MINUTES = 10;
 
@@ -124,8 +124,61 @@ class ReportExporter
             ];
         }
 
+        $workshop = new WorkshopAnalytics($user->branch_id, true);
+        $now = 'Al '.now()->format('d/m/Y');
+        $day = fn (?string $d) => $d ? Carbon::parse($d)->format('d/m/Y') : '-';
+
+        if ($report === 'stock') {
+            $rows = $workshop->stockRows(2000);
+            $t = $workshop->inventory(false);
+
+            return [
+                'title' => 'Inventario', 'period' => $now,
+                'summary' => [['Productos', $t['products'], 'int'], ['Unidades en stock', $t['units_in_stock'], 'qty'], ['Valor a precio de venta (S/)', $t['value_at_sale_price_pen'], 'money'], ['Valor a costo (S/)', $t['value_at_cost_pen'], 'money']],
+                'headings' => [['Producto', 'text'], ['Código', 'text'], ['Tipo', 'text'], ['Stock', 'qty'], ['Mínimo', 'qty'], ['Precio (S/)', 'money'], ['Costo (S/)', 'money']],
+                'widths' => [46, 22, 20, 10, 10, 14, 14],
+                'rows' => $rows,
+            ];
+        }
+        if ($report === 'orders') {
+            $orders = $workshop->orders('active', null, 500)['orders'];
+
+            return [
+                'title' => 'Pedidos en curso', 'period' => $now,
+                'summary' => [['Pedidos', count($orders), 'int'], ['Saldo por cobrar (S/)', round(array_sum(array_column($orders, 'balance_pen')), 2), 'money']],
+                'headings' => [['Pedido', 'text'], ['Cliente', 'text'], ['Estado', 'text'], ['Entrega', 'text'], ['Productos', 'text'], ['Total (S/)', 'money'], ['Pagado (S/)', 'money'], ['Saldo (S/)', 'money']],
+                'widths' => [12, 26, 20, 12, 60, 14, 14, 14],
+                'rows' => array_map(fn ($o) => [$o['order'], $o['customer'], $o['status'].($o['is_late'] ? ' (atrasado)' : ''), $day($o['promised_date']), implode('; ', $o['products']), $o['total_pen'], $o['paid_pen'], $o['balance_pen']], $orders),
+            ];
+        }
+        if ($report === 'receivables') {
+            $r = $workshop->receivables(500);
+
+            return [
+                'title' => 'Cuentas por cobrar', 'period' => $now,
+                'summary' => [['Total por cobrar (S/)', $r['total_owed_pen'], 'money'], ['Vencido (S/)', $r['overdue_pen'], 'money']],
+                'headings' => [['Cliente', 'text'], ['Debe (S/)', 'money'], ['Pedidos', 'text'], ['Fecha límite', 'text'], ['Vencido', 'text']],
+                'rows' => array_map(fn ($d) => [$d['customer'], $d['owes_pen'], $d['orders'], $day($d['oldest_due_date']), $d['overdue'] ? 'Sí' : 'No'], $r['debtors']),
+            ];
+        }
+
         $p = PeriodResolver::resolve((string) ($input['period'] ?? ''), $input['from'] ?? null, $input['to'] ?? null);
         $period = $this->range($p['from'], $p['to']);
+
+        if ($report === 'accounts') {
+            $m = $workshop->money($p['from'], $p['to'], true);
+
+            return [
+                'title' => 'Cuentas', 'period' => $period,
+                'summary' => [
+                    ['Cobrado (S/)', $m['collected_pen'], 'money'], ...collect($m['collected_by_method'])->map(fn ($v, $k) => ["Cobrado en {$k} (S/)", $v, 'money'])->values()->all(),
+                    ['Otros ingresos (S/)', $m['other_income_pen'], 'money'], ['Gastos (S/)', $m['expenses_pen'], 'money'], ['Queda (S/)', $m['net_pen'], 'money'],
+                    ['Vendido y entregado (S/)', $m['sold_delivered_pen'], 'money'], ['Ganancia aproximada (S/)', $m['estimated_profit_pen'], 'money'],
+                ],
+                'headings' => [['Fecha', 'text'], ['Entró (S/)', 'money'], ['Salió (S/)', 'money'], ['Queda (S/)', 'money']],
+                'rows' => array_map(fn ($d) => [$day($d['date']), $d['in_pen'], $d['out_pen'], round($d['in_pen'] - $d['out_pen'], 2)], $m['by_day']),
+            ];
+        }
 
         if ($report === 'sales') {
             $s = $analytics->summary($p['from'], $p['to'], true);
@@ -241,7 +294,7 @@ class ReportExporter
                 $method = $pay->method instanceof \BackedEnum ? $pay->method->value : (string) $pay->method;
 
                 return self::PAYMENT_NAMES[$method] ?? $method;
-            })->unique()->implode(' + ') ?: '-',
+            })->unique()->implode(' + ') ?: ($s->order_id ? sprintf('Pedido P-%06d', $s->order_id) : '-'),
             (float) $s->total,
             Str::limit($s->items->map(function ($i) {
                 $qty = self::fmt($i->quantity, 'qty');

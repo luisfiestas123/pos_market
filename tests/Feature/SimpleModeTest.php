@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\AccountsReport;
+use App\Services\Assistant\BusinessTools;
 use App\Services\CashService;
 use App\Services\InventoryService;
 use App\Services\SaleService;
@@ -141,6 +142,33 @@ class SimpleModeTest extends TestCase
         $this->assertEquals(400, app(CashService::class)->summary(CashSession::firstOrFail())['expected']);
     }
 
+    public function test_usual_advance_percent_can_be_changed_from_the_order(): void
+    {
+        $percents = fn () => $this->actingAs($this->owner)->get(route('orders.create'))->assertOk()->viewData('percents');
+        $this->assertEquals([10, 30, 50], $percents());
+
+        // Otro porcentaje solo para este pedido
+        $this->order(['advance' => 30, 'advance_percent' => 15])->assertSessionHasNoErrors();
+        $this->assertEquals(30, Order::firstOrFail()->paid_amount);
+        $this->assertEquals([10, 30, 50], $percents());
+
+        // Un vendedor no cambia el habitual; el dueño sí
+        $this->order(['advance_percent' => 20, 'save_percent' => 1], 1, $this->cashier)->assertSessionHasNoErrors();
+        $this->assertEquals([10, 30, 50], $percents());
+        $this->order(['advance_percent' => 12.5, 'save_percent' => 1])->assertSessionHasNoErrors();
+        $this->assertEquals([12.5, 30, 50], $percents());
+        $this->order(['advance' => 0]);
+        $this->actingAs($this->owner)->get(route('orders.show', Order::latest('id')->first()))->assertOk()->assertSee('12.5%');
+
+        // Fuera de rango o vacío no se guarda nada
+        $this->order(['advance_percent' => 150, 'save_percent' => 1])->assertSessionHasErrors('advance_percent');
+        $this->order(['save_percent' => 1])->assertSessionHasErrors('advance_percent');
+        $this->assertSame(4, Order::count());
+
+        $this->order(['advance_percent' => 30, 'save_percent' => 1])->assertSessionHasNoErrors();
+        $this->assertEquals([30, 50], $percents()); // sin botones repetidos
+    }
+
     public function test_order_screen_offers_to_finish_in_one_step(): void
     {
         $this->order();
@@ -174,6 +202,161 @@ class SimpleModeTest extends TestCase
         }
         $this->actingAs($this->owner)->get(route('accounts.index', ['period' => 'month', 'date' => '2020-02-10']))->assertOk()->assertDontSee('Pintura');
         $this->actingAs($this->owner)->get(route('accounts.index', ['date' => 'hola']))->assertSessionHasErrors('date');
+    }
+
+    private function tool(string $name, array $input = [], bool $names = true): array
+    {
+        return app(BusinessTools::class)->run($name, $input, $this->owner, $names);
+    }
+
+    public function test_assistant_knows_the_whole_business(): void
+    {
+        $this->order(['promised_date' => today()->subDay()->toDateString()], 7); // 1400, adelanto 100, atrasado, faltan piezas
+        $this->quickSale($this->wife);                                           // 200 por Yape
+        $credit = fn () => Order::latest('id')->firstOrFail();
+        $this->order(['payment_due_date' => today()->subDay()->toDateString()]); // 200 con 100 de adelanto: se entrega debiendo
+        $this->actingAs($this->owner)->post(route('orders.deliver', $credit()), ['token' => (string) Str::uuid(), 'quantities' => [$credit()->items()->first()->id => 1]])->assertSessionHasNoErrors();
+
+        $names = array_column(app(BusinessTools::class)->definitions(), 'name');
+        $this->assertSame($names, array_unique($names));
+
+        $all = $this->tool('business_overview');
+        $this->assertEquals(400, $all['today']['collected_pen']);
+        $this->assertEquals(400, $all['today']['sold_delivered_pen']);
+        $this->assertEquals(160, $all['today']['estimated_profit_pen']);
+        $this->assertSame(1, $all['orders']['late']);
+        $this->assertEquals(100, $all['receivables']['overdue_pen']);
+        $this->assertEquals(3, $all['inventory']['units_in_stock']);
+        $this->assertTrue($all['cash_register_open']);
+
+        $late = $this->tool('orders_list', ['filter' => 'late', 'customer' => 'juan']);
+        $this->assertSame(1, $late['total_found']);
+        $this->assertSame('Juan Pérez', $late['orders'][0]['customer']);
+        $this->assertEquals(1300, $late['orders'][0]['balance_pen']);
+
+        $this->assertEquals(100, $this->tool('receivables')['debtors'][0]['owes_pen']);
+        $this->assertEquals(4, $this->tool('to_make')['products'][0]['missing']); // pidieron 7 y quedan 3
+        $this->assertEquals(3, $this->tool('product_search', ['search' => 'bross rojo'])['products'][0]['stock']);
+        $this->assertSame(0, $this->tool('product_search', ['search' => 'pulsar'])['total_found']);
+        $this->assertEquals(5, $this->tool('stock_entries', ['period' => 'today'])['units_by_origin']['Fabricado']);
+        $this->assertEquals(100, $this->tool('customer_info', ['name' => 'perez'])['customers'][0]['owes_pen']);
+        $this->assertEquals(400, collect($this->tool('payment_methods', ['period' => 'today'])['methods'])->sum('total_pen')); // incluye adelantos
+        $this->assertEquals(160, $this->tool('sales_summary', ['period' => 'today'])['estimated_gross_profit_pen']); // igual que Cuentas
+
+        // Sin permiso para compartir nombres, no viajan a la IA
+        $this->assertStringNotContainsString('Juan', json_encode([$this->tool('orders_list', [], false), $this->tool('receivables', [], false), $this->tool('customer_info', ['name' => 'juan'], false)], JSON_UNESCAPED_UNICODE));
+
+        foreach (['stock', 'orders', 'receivables', 'accounts'] as $report) {
+            $out = $this->tool('export_report', ['report' => $report, 'format' => 'xlsx', 'period' => 'this_month']);
+            $this->assertGreaterThan(0, $out['rows'], $report);
+        }
+        $this->assertStringContainsString('VENDIDO es lo ya entregado', (fn () => $this->systemPrompt(User::firstOrFail(), false))->call(app(\App\Services\Assistant\AssistantService::class)));
+    }
+
+    public function test_customers_without_document_count_as_customers(): void
+    {
+        $this->order(['customer_id' => null, 'new_customer_name' => 'Heidy', 'mode' => 'complete']);
+        $this->quickSale($this->owner); // cliente de paso
+
+        $r = $this->tool('top_customers', ['period' => 'today']);
+        $this->assertSame(['Heidy'], array_column($r['identified_customers'], 'customer'));
+        $this->assertSame('sin documento', $r['identified_customers'][0]['document']);
+        $this->assertEquals(200, $r['unidentified_sales']['total_pen']);
+    }
+
+    public function test_history_shows_deliveries_and_every_payment(): void
+    {
+        $this->order();                          // solo adelanto: 100
+        $this->quickSale($this->wife);           // 200
+        $this->order(['mode' => 'complete']);    // 200 entregado
+        $number = Order::latest('id')->first()->number;
+
+        $sales = $this->actingAs($this->owner)->get(route('sales.index'))->assertOk()->assertSee('Venta rápida')->assertSee("Pedido {$number}")->assertSee('Carenado Bross rojo')->assertDontSee('SUNAT: todos');
+        $this->assertSame(2, $sales->viewData('rows')->total());
+        $this->assertEquals(400, $sales->viewData('total'));
+
+        $payments = $this->actingAs($this->owner)->get(route('sales.index', ['tab' => 'payments', 'period' => 'today']))->assertOk()->assertSee('Pedido P-');
+        $this->assertSame(3, $payments->viewData('rows')->total());
+        $this->assertEquals(500, $payments->viewData('total'));
+
+        foreach (['juan' => 1, 'bross' => 2, 'nadie' => 0] as $q => $n) {
+            $this->assertSame($n, $this->actingAs($this->owner)->get(route('sales.index', ['q' => $q]))->assertOk()->viewData('rows')->total(), $q);
+        }
+        // El vendedor solo ve lo suyo
+        $this->assertSame(0, $this->actingAs($this->cashier)->get(route('sales.index', ['tab' => 'payments']))->assertOk()->viewData('rows')->total());
+    }
+
+    public function test_home_charts_and_grouped_menu(): void
+    {
+        $this->order();
+        $home = $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()
+            ->assertSee('Dinero que entró')->assertSee('Próximas entregas')->assertSee('Juan Pérez')
+            ->assertSeeInOrder(['Almacén', 'Dinero', 'Compras y reportes', 'Ajustes'])->assertDontSee('Categorías');
+        $days = $home->viewData('charts')['days'];
+        $this->assertCount(14, $days);
+        $this->assertEquals(100, end($days)['value']);
+
+        $this->actingAs($this->cashier)->get(route('dashboard'))->assertOk()->assertDontSee('Dinero que entró')->assertDontSee('Almacén');
+        foreach ([0 => 100, 870 => 1000, 1300 => 2000, 4000 => 4000, 9100 => 10000] as $max => $top) {
+            $this->assertEquals($top, \App\Http\Controllers\HomeController::niceMax($max));
+        }
+    }
+
+    public function test_workshop_sheet_has_the_details_and_no_money(): void
+    {
+        $item = fn (int $qty, string $notes = '') => ['items' => [['product_id' => $this->fairing->id, 'quantity' => $qty, 'notes' => $notes]]];
+        $this->order(['promised_date' => today()->toDateString()] + $item(4, 'Rojo mate, sin faro'));
+        $this->order(['promised_date' => today()->addMonths(2)->toDateString(), 'is_urgent' => 1, 'notes' => 'Con calcomanía. Acordado en S/ 1,350.50 o 200 soles'] + $item(2));
+        $this->order(['promised_date' => today()->addMonths(2)->toDateString()] + $item(1)); // lejano: solo en «Todo»
+        $this->order($item(1));                                                              // sin fecha: sale siempre
+        $this->order(['mode' => 'quote'] + $item(9));                                        // cotización: no sale
+        [$today, $urgent, $far] = Order::orderBy('id')->take(3)->get()->all();
+
+        $page = $this->actingAs($this->cashier)->get(route('orders.workshop', ['period' => 'day']))->assertOk()->assertSee('Rojo mate, sin faro')->assertDontSee($far->number);
+        $this->assertSame(3, $page->viewData('total'));
+        $groups = $page->viewData('groups');
+        $this->assertSame(['Urgente o atrasado', 'Por fecha de entrega', 'Sin fecha de entrega'], array_keys($groups));
+        $this->assertSame($urgent->number, $groups['Urgente o atrasado'][0]['number']);
+
+        // Hay 5 en almacén: 2 para el urgente, 3 de los 4 de hoy; falta hacer 1 de hoy y el que no tiene fecha
+        $this->assertEquals([0, 2], [$groups['Urgente o atrasado'][0]['items'][0]['make'], $groups['Urgente o atrasado'][0]['items'][0]['ready']]);
+        $this->assertEquals([1, 3], [$groups['Por fecha de entrega'][0]['items'][0]['make'], $groups['Por fecha de entrega'][0]['items'][0]['ready']]);
+        $this->assertEquals(2, $page->viewData('summary')[0]['make']);
+
+        $sheet = view('orders.workshop-pdf', collect($page->original->getData())->only(['period', 'title', 'total', 'company', 'groups', 'summary'])->all())->render();
+        $this->assertStringContainsString('URGENTE', $sheet);
+        $this->assertStringContainsString('Con calcomanía', $sheet);
+        foreach (['S/', '1,350', 'soles', '200', 'Saldo', 'Precio'] as $money) {
+            $this->assertStringNotContainsString($money, $sheet, $money);
+        }
+
+        $this->assertSame(4, $this->actingAs($this->owner)->get(route('orders.workshop', ['period' => 'all']))->viewData('total'));
+        foreach (['day', 'week', 'month', 'all'] as $period) {
+            $this->actingAs($this->owner)->get(route('orders.workshop.pdf', ['period' => $period]))->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+        $this->actingAs($this->owner)->get(route('orders.workshop.pdf', ['order' => $today->id]))->assertOk();
+
+        // Al quedar listo, sale de la hoja y sus piezas quedan apartadas
+        $this->actingAs($this->owner)->post(route('orders.status', $urgent), ['status' => 'ready']);
+        $next = $this->actingAs($this->owner)->get(route('orders.workshop', ['period' => 'day']));
+        $this->assertSame(2, $next->viewData('total'));
+        $this->assertEquals(3, $next->viewData('groups')['Por fecha de entrega'][0]['items'][0]['ready']);
+    }
+
+    public function test_urgent_and_details_are_kept_when_the_order_changes(): void
+    {
+        $this->order(['mode' => 'quote']);
+        $order = Order::firstOrFail();
+        $this->actingAs($this->cashier)->post(route('orders.urgent', $order))->assertSessionHasNoErrors();
+        $this->assertTrue($order->fresh()->is_urgent);
+        $this->actingAs($this->owner)->get(route('orders.index', ['tab' => 'quotes']))->assertOk()->assertSee('Urgente');
+
+        $data = ['token' => (string) Str::uuid(), 'mode' => 'quote', 'customer_id' => $this->customer->id, 'items' => [['product_id' => $this->fairing->id, 'quantity' => 1, 'notes' => 'Con base gris']]];
+        $this->actingAs($this->owner)->put(route('orders.update', $order), $data + ['is_urgent' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue($order->fresh()->is_urgent);
+        $this->actingAs($this->owner)->get(route('orders.edit', $order))->assertOk()->assertSee('Con base gris');
+        $this->actingAs($this->owner)->put(route('orders.update', $order), ['token' => (string) Str::uuid()] + $data)->assertSessionHasNoErrors();
+        $this->assertFalse($order->fresh()->is_urgent);
     }
 
     public function test_voiding_after_closing_is_not_counted_as_an_expense(): void

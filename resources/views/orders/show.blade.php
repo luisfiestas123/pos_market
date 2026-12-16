@@ -27,6 +27,10 @@
             <div class="mt-4 flex flex-wrap gap-2">
                 <a href="{{ $order->whatsappUrl() }}" target="_blank" rel="noopener" class="rounded-lg bg-green-600 px-4 py-2 font-medium text-white">WhatsApp</a>
                 <a href="{{ route('orders.pdf', $order) }}" target="_blank" class="rounded-lg border border-gray-300 px-4 py-2">PDF</a>
+                @if (in_array($order->status, ['confirmed', 'in_progress'], true))<a href="{{ route('orders.workshop.pdf', ['order' => $order->id]) }}" target="_blank" class="rounded-lg border border-gray-300 px-4 py-2">Hoja del taller</a>@endif
+                @if ($order->isActive() || $order->status === 'quote')
+                    <form method="POST" action="{{ route('orders.urgent', $order) }}">@csrf<button class="rounded-lg border px-4 py-2 {{ $order->is_urgent ? 'border-red-700 bg-red-700 text-white' : 'border-red-700 text-red-700' }}">{{ $order->is_urgent ? 'Urgente ✓' : 'Marcar urgente' }}</button></form>
+                @endif
                 @if ($canManage && $editable)<a href="{{ route('orders.edit', $order) }}" class="rounded-lg border border-gray-300 px-4 py-2">Cambiar</a>@endif
             </div>
         </section>
@@ -72,6 +76,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-2 border-t py-3 first:border-0">
                         <div class="min-w-0 flex-1 basis-48">
                             <p class="font-medium">{{ $i->description }}</p>
+                            @if ($i->notes)<p class="text-sm text-gray-700">{{ $i->notes }}</p>@endif
                             <p class="text-sm text-gray-600">{{ $i->quantity + 0 }} × {{ $money($i->unit_price) }}@if ($i->price_type === 'wholesale') · por mayor @elseif ($i->price_type === 'special') · precio especial @endif</p>
                             @if ($i->delivered_quantity > 0)<p class="text-sm text-green-700">Entregado: {{ $i->delivered_quantity + 0 }} de {{ $i->quantity + 0 }}</p>@endif
                             @if ($order->isActive() && $i->pending() > 0)<p class="text-sm {{ $i->product?->track_stock && $stock < $i->pending() ? 'text-amber-800' : 'text-gray-600' }}">{{ $i->product?->track_stock ? 'Stock: '.($stock + 0).($stock < $i->pending() ? ' · falta fabricar '.($i->pending() - max(0, $stock)) : '') : '' }}</p>@endif
@@ -129,7 +134,7 @@
                         @csrf <input type="hidden" name="token" value="{{ $token }}">
                         <div class="flex flex-wrap gap-2">
                             @if ((float) $order->paid_amount === 0.0)
-                                @foreach ([30, 50] as $pct)<button type="button" @click="amount = '{{ number_format($order->total * $pct / 100, 2, '.', '') }}'" class="rounded-lg border border-gray-300 px-4 py-2">{{ $pct }}%</button>@endforeach
+                                @foreach ($percents as $pct)<button type="button" @click="amount = '{{ number_format($order->total * $pct / 100, 2, '.', '') }}'" class="rounded-lg border border-gray-300 px-4 py-2">{{ $pct }}%</button>@endforeach
                             @endif
                             <button type="button" @click="amount = max.toFixed(2)" class="rounded-lg border border-gray-300 px-4 py-2">Todo el saldo</button>
                         </div>

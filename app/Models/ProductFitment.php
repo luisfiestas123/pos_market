@@ -20,14 +20,18 @@ class ProductFitment extends Model
     /** «Honda Bross 2018–2022», «Honda Bross desde 2018» o «Honda Bross». */
     public function label(): string
     {
-        $years = match (true) {
-            $this->year_from && $this->year_to => $this->year_from === $this->year_to ? (string) $this->year_from : "{$this->year_from}–{$this->year_to}",
-            (bool) $this->year_from => "desde {$this->year_from}",
-            (bool) $this->year_to => "hasta {$this->year_to}",
+        return trim(trim("{$this->brand} {$this->model}").' '.self::years($this->year_from, $this->year_to));
+    }
+
+    /** «2018–2022», «2018», «desde 2018», «hasta 2015» o vacío si entra en todos los años. */
+    public static function years($from, $to): string
+    {
+        return match (true) {
+            $from && $to => (string) $from === (string) $to ? (string) $from : "{$from}–{$to}",
+            (bool) $from => "desde {$from}",
+            (bool) $to => "hasta {$to}",
             default => '',
         };
-
-        return trim(trim("{$this->brand} {$this->model}")." {$years}");
     }
 
     /** Texto para el buscador: escribe todos los años del rango, así «bross 2020» encuentra «Bross 2018–2022». */
