@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProductModelRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductFitment;
 use App\Services\InternalBarcode;
 use App\Services\ProductModelService;
 use Illuminate\Http\RedirectResponse;
@@ -18,10 +19,55 @@ class ProductModelController extends Controller
     {
         abort_unless(config('casamarket.parts_catalog'), 404);
 
+        $text = fn (string $key, $default = '') => is_scalar($v = $request->old($key, $default)) ? (string) $v : '';
+
         return view('products.model', [
-            'categories' => Category::active()->orderBy('name')->get(),
-            'colors' => array_values(array_filter((array) $request->old('colors'), 'is_array')),
+            'types' => $this->types(),
+            'motos' => $this->motorcycles(),
+            'colorNames' => $this->colors(),
+            'initial' => [
+                'origin' => $text('origin', $request->query('origin') === 'bought' ? 'bought' : 'made'),
+                'type' => $text('type_name'), 'name' => $text('origin') === 'bought' ? $text('name') : '', 'detail' => $text('detail'),
+                'barcode' => $text('barcode', mb_substr((string) $request->string('barcode'), 0, 50)),
+                'price' => $text('sale_price'), 'wholesale' => $text('wholesale_price'), 'cost' => $text('cost_price'), 'min' => $text('min_stock'), 'stock' => $text('stock'),
+                'motos' => array_values(array_filter((array) $request->old('fitments'), 'is_array')),
+                'colors' => array_values(array_filter((array) $request->old('colors'), fn ($c) => is_array($c) && filled($c['color'] ?? null))),
+            ],
         ]);
+    }
+
+    /** Primero lo que ya usa el negocio (lo más usado adelante) y después las sugerencias que falten. */
+    private function types(): array
+    {
+        $used = Category::active()->has('products')->withCount('products')->orderByDesc('products_count')->limit(30)->pluck('name');
+        $hidden = Category::where('is_active', false)->pluck('name');
+
+        return $this->withSuggestions($used, collect(config('casamarket.part_types'))->diff($hidden));
+    }
+
+    private function colors(): array
+    {
+        $used = Product::whereNotNull('color')->where('color', '!=', '')->selectRaw('color, COUNT(*) as n')->groupBy('color')->orderByDesc('n')->limit(20)->pluck('color');
+
+        return $this->withSuggestions($used, collect(['Negro', 'Rojo', 'Azul', 'Blanco', 'Amarillo', 'Verde', 'Naranja', 'Sin pintar']));
+    }
+
+    /** @return array<int,array{brand:string,model:string}> */
+    private function motorcycles(): array
+    {
+        $used = ProductFitment::selectRaw('brand, model, COUNT(*) as n')->groupBy('brand', 'model')->orderByDesc('n')->limit(60)->get()
+            ->map(fn ($f) => $f->brand.'|'.$f->model);
+
+        return array_map(function ($m) {
+            [$brand, $model] = str_contains($m, '|') ? explode('|', $m, 2) : ['', $m];
+
+            return ['brand' => trim($brand), 'model' => trim($model)];
+        }, $this->withSuggestions($used, collect(config('casamarket.moto_models'))));
+    }
+
+    private function withSuggestions($used, $suggested): array
+    {
+        return $used->concat($suggested)->unique(fn ($v) => mb_strtolower((string) $v))->values()->all();
     }
 
     /** Pone un código de barras interno a los productos que todavía no tienen. */
@@ -45,8 +91,13 @@ class ProductModelController extends Controller
 
         $products = $models->create($request->validated(), $request->user());
 
-        return redirect()->route('products.index', ['q' => trim($request->validated('name'))])
-            ->with('label_items', $products->map(fn ($p) => $p->id.':'.max(1, (int) $p->stockIn($request->user()->branch_id)))->implode(','))
-            ->with('status', "Se crearon {$products->count()} productos. Para ponerles foto, toca «Editar» en cada color.");
+        // Un sticker por pieza que hay hoy; si todavía no hay ninguna, uno de cada producto
+        $stocks = $products->mapWithKeys(fn ($p) => [$p->id => (int) $p->stockIn($request->user()->branch_id)]);
+        $labels = ($stocks->filter()->isNotEmpty() ? $stocks->filter() : $stocks->map(fn () => 1))->map(fn ($n, $id) => "{$id}:{$n}")->implode(',');
+        $status = $products->count() === 1 ? "Guardado: {$products->first()->name}." : "Se guardaron {$products->count()} productos, uno por color.";
+
+        return $request->boolean('print')
+            ? redirect()->route('labels.index', ['items' => $labels])->with('status', $status)
+            : redirect()->route('products.index', ['q' => trim($request->validated('name'))])->with('label_items', $labels)->with('status', $status);
     }
 }

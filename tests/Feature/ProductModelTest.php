@@ -121,6 +121,73 @@ class ProductModelTest extends TestCase
         $this->assertStringStartsWith('2000', Product::where('code', 'A')->value('barcode'));
     }
 
+    /** Lo que envía el formulario rápido: solo botones y números. */
+    private function quick(array $data): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($this->admin)->post(route('products.model.store'), $data + ['origin' => 'made', 'auto_barcode' => 1, 'sale_price' => 260]);
+    }
+
+    public function test_quick_form_builds_name_codes_and_category(): void
+    {
+        $data = [
+            'type_name' => 'Carenado completo', 'print' => 1,
+            'fitments' => [['brand' => 'Honda', 'model' => 'Bross 125', 'year_from' => 2018, 'year_to' => 2022]],
+            'colors' => [['color' => 'Rojo', 'stock' => 3], ['color' => 'Negro mate', 'stock' => 0]],
+        ];
+        $response = $this->quick($data);
+        $red = Product::where('code', 'CC-BROSS125-ROJ')->firstOrFail();
+
+        $response->assertSessionHasNoErrors()->assertRedirect(route('labels.index', ['items' => "{$red->id}:3"])); // solo lo que hay en el almacén
+        $this->assertSame('Carenado completo Bross 125 2018–2022 Rojo', $red->name);
+        $this->assertSame('Carenado completo', $red->category->name);
+        $this->assertEquals(0, $red->cost_price);
+        $this->assertMatchesRegularExpression('/^2000\d{9}$/', $red->barcode);
+        $this->assertSame('production', $red->movements()->first()->type);
+        $this->assertTrue(Product::where('code', 'CC-BROSS125-NEGM')->exists());
+
+        // Un segundo toque o repetir la misma pieza no la duplica
+        $this->quick($data)->assertSessionHasErrors('colors');
+        $this->assertSame(2, Product::count());
+
+        // Lo ya usado aparece como botón la próxima vez
+        $view = $this->actingAs($this->admin)->get(route('products.model.create'))->assertOk();
+        $this->assertSame('Carenado completo', $view->viewData('types')[0]);
+        $this->assertSame(['brand' => 'Honda', 'model' => 'Bross 125'], $view->viewData('motos')[0]);
+        $this->assertContains('Negro mate', $view->viewData('colorNames'));
+    }
+
+    public function test_quick_form_saves_a_bought_accessory(): void
+    {
+        $data = ['origin' => 'bought', 'type_name' => 'Accesorio', 'name' => 'Espejo universal', 'barcode' => '7751234567890', 'stock' => 5, 'sale_price' => 25, 'cost_price' => 12];
+        $this->quick($data)->assertSessionHasNoErrors();
+
+        $mirror = Product::firstOrFail();
+        $this->assertSame('Espejo universal', $mirror->name);
+        $this->assertNull($mirror->color);
+        $this->assertSame('ACC-ESPEJOUNIVERSA', $mirror->code);
+        $this->assertSame('7751234567890', $mirror->barcode);
+        $this->assertEquals(5, $mirror->stockIn($this->branch->id));
+        $this->assertSame('purchase', $mirror->movements()->first()->type);
+
+        // Mismo código de fábrica en otro producto: se avisa
+        $this->quick(['name' => 'Otro espejo'] + $data)->assertSessionHasErrors('colors');
+        // Nombres parecidos no chocan en el código
+        $this->quick(['name' => 'Espejo universal largo', 'barcode' => ''] + $data)->assertSessionHasNoErrors();
+        $this->assertTrue(Product::where('code', 'ACC-ESPEJOUNIVERSA-2')->exists());
+    }
+
+    public function test_quick_form_asks_for_what_is_missing(): void
+    {
+        $this->quick(['colors' => [['color' => 'Rojo']]])->assertSessionHasErrors('name');
+        $this->quick(['type_name' => 'Coleta'])->assertSessionHasErrors('colors');
+        $this->quick(['origin' => 'bought', 'type_name' => 'Accesorio'])->assertSessionHasErrors('name');
+        $this->quick(['type_name' => 'Coleta', 'colors' => [['color' => 'Rojo']], 'sale_price' => ''])->assertSessionHasErrors('sale_price');
+        $this->assertSame(0, Product::count());
+
+        // Al volver con errores el formulario abre igual
+        $this->actingAs($this->admin)->get(route('products.model.create', ['origin' => 'bought', 'barcode' => '123456']))->assertOk();
+    }
+
     public function test_search_uses_the_motorcycle_and_every_year_in_the_range(): void
     {
         $this->create();
@@ -193,6 +260,6 @@ class ProductModelTest extends TestCase
         config(['casamarket.parts_catalog' => false]);
         $this->actingAs($this->admin)->get(route('products.model.create'))->assertNotFound();
         $this->actingAs($this->admin)->get(route('products.create'))->assertOk()->assertDontSee('Motos compatibles');
-        $this->actingAs($this->admin)->get(route('products.index'))->assertOk()->assertDontSee('Nuevo modelo con colores');
+        $this->actingAs($this->admin)->get(route('products.index'))->assertOk()->assertDontSee('Formulario completo');
     }
 }

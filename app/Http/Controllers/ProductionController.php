@@ -27,13 +27,16 @@ class ProductionController extends Controller
             'name' => $products[$i['product_id']]->name,
             'code' => $products[$i['product_id']]->code,
             'qty' => $i['quantity'] ?? 1,
+            'cost' => $i['unit_cost'] ?? '',
         ])->values();
 
         return view('production.index', [
             'token' => (string) Str::uuid(),
             'rows' => $rows,
             'recent' => InventoryMovement::with(['product' => fn ($q) => $q->withTrashed(), 'user'])
-                ->where('branch_id', $request->user()->branch_id)->where('type', 'production')
+                ->where('branch_id', $request->user()->branch_id)
+                // Las compras con factura se ven en Compras; aquí solo las entradas rápidas
+                ->where(fn ($q) => $q->where('type', 'production')->orWhere(fn ($b) => $b->where('type', 'purchase')->whereNull('reference_id')))
                 ->latest('id')->limit(20)->get(),
         ]);
     }
@@ -57,7 +60,7 @@ class ProductionController extends Controller
         }
 
         try {
-            $units = $production->register($data['items'], $request->user(), $data['notes'] ?? null);
+            $units = $production->register($data['items'], $request->user(), $data['notes'] ?? null, ($data['origin'] ?? 'made') === 'bought');
         } catch (\Throwable $e) {
             Cache::forget($key);
             if ($e instanceof SaleException) {
@@ -66,6 +69,10 @@ class ProductionController extends Controller
             throw $e;
         }
 
-        return redirect()->route('production.index')->with('label_items', $this->labelItems($data['items']))->with('status', 'Entrada registrada: '.($units + 0).' en total. El stock ya está actualizado.');
+        $status = 'Entrada registrada: '.($units + 0).' en total. El stock ya está actualizado.';
+
+        return $request->boolean('print')
+            ? redirect()->route('labels.index', ['items' => $this->labelItems($data['items'])])->with('status', $status)
+            : redirect()->route('production.index')->with('label_items', $this->labelItems($data['items']))->with('status', $status);
     }
 }

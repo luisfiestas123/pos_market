@@ -17,7 +17,7 @@ class PosController extends Controller
 
     public function index(Request $request): View|RedirectResponse
     {
-        $session = $this->cash->currentFor($request->user());
+        $session = $this->cash->currentOrOpen($request->user());
 
         if (! $session) {
             return redirect()->route('cash.index')->withErrors('Abre tu caja para empezar a vender.');

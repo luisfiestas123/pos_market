@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="text-xl font-semibold">Entrada de producción</h2></x-slot>
+    <x-slot name="header"><h2 class="text-xl font-semibold">Entrada al almacén</h2></x-slot>
     <div class="mx-auto max-w-2xl space-y-4 p-4">
         @include('partials.flash')
         @include('partials.print-labels')
@@ -8,10 +8,14 @@
               x-data="productionForm(@js($rows), @js(route('labels.search')))" @submit="submit($event)">
             @csrf
             <input type="hidden" name="token" value="{{ $token }}">
-            <p class="text-sm text-gray-600">Anota lo que ya terminaste. Se suma al stock; no descuenta materiales.</p>
+            <input type="hidden" name="origin" :value="origin">
+            <div class="grid grid-cols-2 gap-2" role="group" aria-label="De dónde viene">
+                <button type="button" @click="origin = 'made'" :aria-pressed="origin === 'made'" :class="origin === 'made' ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-xl border py-3 font-semibold">Lo fabriqué</button>
+                <button type="button" @click="origin = 'bought'" :aria-pressed="origin === 'bought'" :class="origin === 'bought' ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-xl border py-3 font-semibold">Lo compré</button>
+            </div>
 
             <div class="relative" @click.outside="results = []">
-                <label for="prod-q" class="text-sm font-medium">Agregar producto</label>
+                <label for="prod-q" class="text-sm font-medium">Escanea el sticker o busca</label>
                 <div class="mt-1 flex gap-2">
                 <input id="prod-q" x-ref="q" x-model="q" @input.debounce.250ms="search()" @keydown.enter.prevent="enter()" @keydown.escape="results = []"
                        type="text" autocomplete="off" placeholder="Ej.: carenado bross rojo" class="min-w-0 flex-1 rounded-lg border-gray-300 py-3 text-base">
@@ -27,6 +31,9 @@
                     </template>
                 </ul>
                 <p x-show="message" x-cloak class="mt-1 text-sm text-red-600" x-text="message"></p>
+                @if (config('casamarket.parts_catalog'))
+                    <a :href="newUrl()" class="mt-2 inline-block text-sm font-medium text-indigo-600">+ Es un producto nuevo</a>
+                @endif
             </div>
 
             <ul class="divide-y divide-gray-100" x-show="rows.length">
@@ -44,6 +51,8 @@
                             <button type="button" @click="step(r, 1)" class="h-11 w-11 rounded-lg border border-gray-300 text-xl" aria-label="Sumar uno">+</button>
                             <button type="button" @click="rows.splice(i, 1)" class="h-11 w-9 text-red-600" aria-label="Quitar">✕</button>
                         </div>
+                        <label x-show="origin === 'bought'" class="flex w-full items-center justify-end gap-2 text-sm text-gray-600">Costo de cada uno (opcional) S/
+                            <input type="number" inputmode="decimal" step="0.01" min="0" :name="`items[${i}][unit_cost]`" x-model="r.cost" class="w-28 rounded-lg border-gray-300 text-right text-base text-black"></label>
                     </li>
                 </template>
             </ul>
@@ -52,8 +61,12 @@
             <label class="block text-sm font-medium">Nota (opcional)
                 <input name="notes" value="{{ old('notes') }}" maxlength="200" placeholder="Ej.: lote de la mañana" class="mt-1 w-full rounded-lg border-gray-300 text-base font-normal">
             </label>
-            <button :disabled="busy || !rows.length" class="w-full rounded-xl bg-green-600 py-3 text-lg font-semibold text-white disabled:opacity-50"
-                    x-text="busy ? 'Guardando…' : 'Sumar al stock'"></button>
+            <input type="hidden" name="print" x-ref="print" value="0">
+            <div class="grid gap-2 sm:grid-cols-2">
+                <button @click="$refs.print.value = 1" :disabled="busy || !rows.length" class="rounded-xl bg-green-600 py-3 text-lg font-semibold text-white disabled:opacity-50"
+                        x-text="busy ? 'Guardando…' : 'Guardar e imprimir stickers'"></button>
+                <button @click="$refs.print.value = 0" :disabled="busy || !rows.length" class="rounded-xl border border-gray-400 bg-white py-3 text-lg font-semibold disabled:opacity-50">Solo guardar</button>
+            </div>
         </form>
 
         <div class="rounded-xl bg-white p-4 shadow">
@@ -62,7 +75,7 @@
                 <div class="flex items-start justify-between gap-3 border-t py-2 text-sm first:border-0">
                     <div class="min-w-0">
                         <p>{{ $m->product?->name }}</p>
-                        <p class="text-xs text-gray-500">{{ $m->created_at->format('d/m/Y H:i') }} · {{ $m->user?->name }}@if ($m->notes) · {{ $m->notes }}@endif</p>
+                        <p class="text-xs text-gray-500">{{ $m->created_at->format('d/m/Y H:i') }} · {{ $m->type === 'purchase' ? 'Comprado' : 'Fabricado' }} · {{ $m->user?->name }}@if ($m->notes) · {{ $m->notes }}@endif</p>
                     </div>
                     <span class="flex-none text-right"><b class="text-green-700">+{{ $m->quantity + 0 }}</b><span class="block text-xs text-gray-500">quedó en {{ $m->stock_after + 0 }}</span></span>
                 </div>
@@ -77,7 +90,12 @@
     <script>
         function productionForm(rows, url) {
             return {
-                rows, q: '', results: [], message: '', seq: 0, busy: false,
+                rows, origin: @js(old('origin') === 'bought' ? 'bought' : 'made'), q: '', results: [], message: '', seq: 0, busy: false,
+                // Un código numérico que no existe se lleva al formulario nuevo, para no escanearlo otra vez
+                newUrl() {
+                    const code = this.q.trim();
+                    return @js(route('products.model.create')) + '?origin=' + this.origin + (/^\d{6,14}$/.test(code) ? '&barcode=' + code : '');
+                },
                 async search() {
                     const term = this.q.trim(), id = ++this.seq;
                     this.message = '';
@@ -107,7 +125,7 @@
                             const r = await fetch(url + '?q=' + encodeURIComponent(code), { headers: { Accept: 'application/json' } });
                             if (!r.ok) throw new Error();
                             const hit = (await r.json()).find(p => p.barcode === code || p.code.toLowerCase() === code.toLowerCase());
-                            if (!hit) return `No se encontró ${code}`;
+                            if (!hit) { this.q = code; return `No se encontró ${code}. Toca Listo y «Es un producto nuevo».`; }
                             this.add(hit);
                             return `${hit.name}: ${this.rows.find(x => x.id === hit.id).qty}`;
                         } catch (e) { return 'No se pudo buscar. Intenta de nuevo.'; }
@@ -116,7 +134,7 @@
                 add(p) {
                     const row = this.rows.find(r => r.id === p.id);
                     if (row) row.qty = (parseFloat(row.qty) || 0) + 1;
-                    else this.rows.push({ id: p.id, name: p.name, code: p.code, qty: 1 });
+                    else this.rows.push({ id: p.id, name: p.name, code: p.code, qty: 1, cost: '' });
                     this.q = ''; this.results = []; this.message = '';
                     this.$refs.q.focus();
                 },

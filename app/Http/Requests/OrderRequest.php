@@ -17,7 +17,7 @@ class OrderRequest extends FormRequest
     {
         return [
             'token' => ['required', 'uuid'],
-            'mode' => ['required', Rule::in(['quote', 'confirm'])],
+            'mode' => ['required', Rule::in(['quote', 'confirm', 'complete'])],
             'customer_id' => ['nullable', 'required_without:new_customer_name', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'new_customer_name' => ['nullable', 'string', 'max:255'],
             'new_customer_phone' => ['nullable', 'string', 'max:20'],

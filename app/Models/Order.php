@@ -68,6 +68,14 @@ class Order extends Model
         return self::STATUSES[$this->status] ?? $this->status;
     }
 
+    /** Debe algo que ya recibió, o canceló y se le sigue cobrando. */
+    public function scopeReceivable($query)
+    {
+        return $query->whereColumn('owed_total', '>', 'paid_amount')->where(fn ($w) => $w
+            ->whereIn('status', ['delivered', 'cancelled'])
+            ->orWhereRaw('(SELECT COALESCE(SUM(ROUND(oi.delivered_quantity * oi.unit_price, 2)), 0) FROM order_items oi WHERE oi.order_id = orders.id) > orders.paid_amount'));
+    }
+
     public function isActive(): bool
     {
         return in_array($this->status, self::ACTIVE, true);

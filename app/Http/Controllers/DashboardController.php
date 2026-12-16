@@ -21,6 +21,10 @@ class DashboardController extends Controller
 
     public function __invoke(Request $request, CashService $cash): View
     {
+        if (config('casamarket.simple_mode')) {
+            return app()->call(HomeController::class);
+        }
+
         $user = $request->user();
         $isCashier = $user->role->value === 'cashier';
 

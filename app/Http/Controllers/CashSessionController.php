@@ -31,6 +31,7 @@ class CashSessionController extends Controller
             'current' => $current,
             'summary' => $current ? $this->cash->summary($current->load('movements')) : null,
             'history' => $history,
+            'carryOver' => $current ? 0 : $this->cash->carryOver($user),
         ]);
     }
 
@@ -63,13 +64,18 @@ class CashSessionController extends Controller
     {
         try {
             $session = $this->cash->currentFor($request->user()) ?? throw new SaleException('La caja ya está cerrada.');
-            $closed = $this->cash->close($session, (float) $request->validated('closing_amount'), $request->validated('notes'));
+            $left = $request->validated('left_amount');
+            $closed = $this->cash->close($session, (float) $request->validated('closing_amount'), $request->validated('notes'), $left === null ? null : (float) $left);
         } catch (SaleException $e) {
             return redirect()->route('cash.index')->withErrors($e->getMessage());
         }
 
         $diff = (float) $closed->difference;
         $msg = $diff == 0.0 ? 'Caja cerrada sin diferencias.' : sprintf('Caja cerrada con %s de S/ %.2f.', $diff > 0 ? 'sobrante' : 'faltante', abs($diff));
+
+        if ($closed->left_amount !== null) {
+            $msg .= sprintf(' Retira S/ %.2f y deja S/ %.2f para mañana.', $closed->closing_amount - $closed->left_amount, $closed->left_amount);
+        }
 
         return redirect()->route('cash.index')->with('status', $msg);
     }

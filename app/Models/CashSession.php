@@ -10,7 +10,7 @@ class CashSession extends Model
 {
     protected $fillable = [
         'branch_id', 'user_id', 'opening_amount', 'expected_amount',
-        'closing_amount', 'difference', 'opened_at', 'closed_at', 'notes',
+        'closing_amount', 'difference', 'opened_at', 'closed_at', 'notes', 'left_amount',
     ];
 
     protected function casts(): array
@@ -20,6 +20,7 @@ class CashSession extends Model
             'expected_amount' => 'decimal:2',
             'closing_amount' => 'decimal:2',
             'difference' => 'decimal:2',
+            'left_amount' => 'decimal:2',
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
         ];

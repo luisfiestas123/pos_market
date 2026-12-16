@@ -3,12 +3,19 @@
     <div class="mx-auto max-w-3xl space-y-4 p-4">
         @include('partials.flash')
 
+        @if ($current && $current->opened_at->lt(today()))
+            <p class="rounded bg-amber-100 px-4 py-3 text-amber-900">Esta caja está abierta desde el {{ $current->opened_at->format('d/m/Y') }}. Cuéntala y ciérrala para empezar el día de hoy por separado.</p>
+        @endif
+
         @if (! $current)
+            @if (config('casamarket.auto_open_cash'))
+                <p class="rounded bg-blue-50 px-4 py-3 text-blue-900">No necesitas abrirla: la caja se abre sola con el primer cobro del día{{ $carryOver > 0 ? ', con los S/ '.number_format($carryOver, 2).' que dejaste' : '' }}.</p>
+            @endif
             <form method="POST" action="{{ route('cash.open') }}" class="space-y-3 rounded bg-white p-6 shadow">
                 @csrf
                 <h3 class="font-semibold">Abrir caja</h3>
                 <label class="block">Monto inicial en efectivo (S/)
-                    <input type="number" step="0.01" min="0" name="opening_amount" value="{{ old('opening_amount', 0) }}" class="mt-1 w-full rounded border-gray-300" required>
+                    <input type="number" step="0.01" min="0" name="opening_amount" value="{{ old('opening_amount', $carryOver) }}" class="mt-1 w-full rounded border-gray-300" required>
                 </label>
                 <button class="rounded bg-indigo-600 px-4 py-2 text-white">Abrir caja</button>
             </form>
@@ -54,10 +61,15 @@
                 <button class="rounded bg-gray-800 text-white">Registrar</button>
             </form>
 
-            <form method="POST" action="{{ route('cash.close') }}" class="space-y-3 rounded bg-white p-6 shadow" onsubmit="return confirm('¿Cerrar la caja?')">
+            <form method="POST" action="{{ route('cash.close') }}" class="space-y-3 rounded bg-white p-6 shadow" onsubmit="return confirm('¿Cerrar la caja?')"
+                  x-data="{ counted: @js(old('closing_amount', '')), left: @js(old('left_amount', '')), expected: {{ $summary['expected'] }},
+                            get diff() { return Math.round(((parseFloat(this.counted) || 0) - this.expected) * 100) / 100; } }">
                 @csrf
                 <h3 class="font-semibold">Cerrar caja</h3>
-                <label class="block">Efectivo contado (S/)<input type="number" step="0.01" min="0" name="closing_amount" class="mt-1 w-full rounded border-gray-300" required></label>
+                <label class="block">Efectivo contado (S/)<input type="number" inputmode="decimal" step="0.01" min="0" name="closing_amount" x-model="counted" class="mt-1 w-full rounded border-gray-300 text-lg" required></label>
+                <p x-show="counted !== ''" x-cloak class="rounded px-3 py-2" :class="diff === 0 ? 'bg-green-100 text-green-900' : 'bg-amber-100 text-amber-900'"
+                   x-text="diff === 0 ? 'Cuadra exacto.' : (diff > 0 ? 'Sobran S/ ' : 'Faltan S/ ') + Math.abs(diff).toFixed(2)"></p>
+                <label class="block">¿Cuánto dejas en la caja para mañana? (opcional)<input type="number" inputmode="decimal" step="0.01" min="0" name="left_amount" x-model="left" class="mt-1 w-full rounded border-gray-300 text-lg"></label>
                 <label class="block">Observaciones<input name="notes" class="mt-1 w-full rounded border-gray-300"></label>
                 <button class="rounded bg-red-600 px-4 py-2 text-white">Cerrar caja</button>
             </form>

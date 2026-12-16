@@ -176,6 +176,26 @@ class WholesaleProductionTest extends TestCase
         }
     }
 
+    public function test_bought_goods_enter_as_a_purchase_and_update_the_cost(): void
+    {
+        $response = $this->actingAs($this->admin)->post(route('production.store'), [
+            'token' => (string) Str::uuid(), 'origin' => 'bought', 'print' => 1,
+            'items' => [['product_id' => $this->fairing->id, 'quantity' => 2, 'unit_cost' => 135.5]],
+        ]);
+
+        $response->assertSessionHasNoErrors()->assertRedirect(route('labels.index', ['items' => "{$this->fairing->id}:2"]));
+        $this->assertEquals(12, $this->stock());
+        $this->assertEquals(135.5, $this->fairing->fresh()->cost_price);
+        $this->assertSame('purchase', InventoryMovement::latest('id')->first()->type);
+        $this->actingAs($this->admin)->get(route('production.index'))->assertOk()->assertSee('Comprado');
+
+        // Si lo fabricó, el costo no cambia aunque llegue en el formulario
+        $this->actingAs($this->admin)->post(route('production.store'), [
+            'token' => (string) Str::uuid(), 'origin' => 'made', 'items' => [['product_id' => $this->fairing->id, 'quantity' => 1, 'unit_cost' => 5]],
+        ]);
+        $this->assertEquals(135.5, $this->fairing->fresh()->cost_price);
+    }
+
     public function test_invalid_production_changes_nothing(): void
     {
         $post = fn (array $items) => $this->actingAs($this->admin)->post(route('production.store'), ['token' => (string) Str::uuid(), 'items' => $items]);
@@ -189,10 +209,10 @@ class WholesaleProductionTest extends TestCase
     public function test_production_is_limited_by_role_and_setting(): void
     {
         $this->actingAs($this->cashier)->get(route('production.index'))->assertForbidden();
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertSee('Entrada de producción');
+        $this->actingAs($this->admin)->get(route('dashboard'))->assertSee('Entrada al almacén');
 
         config(['casamarket.production_enabled' => false]);
         $this->actingAs($this->admin)->get(route('production.index'))->assertNotFound();
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertDontSee('Entrada de producción');
+        $this->actingAs($this->admin)->get(route('dashboard'))->assertDontSee('Entrada al almacén');
     }
 }

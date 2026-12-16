@@ -34,7 +34,7 @@ class SaleService
     public function create(array $data, User $user): Sale
     {
         $sale = DB::transaction(function () use ($data, $user) {
-            $session = $this->cash->lockCurrentFor($user)
+            $session = $this->cash->lockCurrentFor($user, true)
                 ?? throw new SaleException('Debes abrir la caja antes de vender.');
 
             $type = DocumentType::from($data['document_type']);

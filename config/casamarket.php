@@ -10,17 +10,29 @@ return [
     // Encargados y administradores no tienen tope.
     'cashier_max_discount_percent' => env('CASHIER_MAX_DISCOUNT_PERCENT'),
 
-    // Muestra «Entrada de producción» (negocios que fabrican lo que venden)
+    // Muestra «Entrada al almacén» (negocios que fabrican lo que venden)
     'production_enabled' => env('PRODUCTION_ENABLED', false),
 
     // Colores por modelo y motos compatibles. Si no se indica, se activa junto con la producción
     'parts_catalog' => env('PARTS_CATALOG', env('PRODUCTION_ENABLED', false)),
+
+    // Botones de partida del formulario rápido. En cuanto se guarda un producto con otro tipo, moto o color,
+    // también aparece como botón. Se cambian en .env separados por comas (la moto como Marca|Modelo).
+    'part_types' => array_filter(array_map('trim', explode(',', (string) env('PART_TYPES', 'Carenado completo,Máscara,Coleta,Guardafango,Tapas laterales,Accesorio')))),
+    'moto_models' => array_filter(array_map('trim', explode(',', (string) env('MOTO_MODELS', 'Honda|Bross,Honda|CB110,Honda|CB160F,Honda|CRF250R,Yamaha|FZ16,Bajaj|Pulsar NS200,Bajaj|Pulsar 135,Bajaj|Pulsar 180')))),
 
     // Cotizaciones, pedidos con adelanto y cuentas por cobrar. Si no se indica, se activa junto con la producción
     'orders_enabled' => env('ORDERS_ENABLED', env('PRODUCTION_ENABLED', false)),
 
     // Condición que se imprime en cotizaciones y pedidos
     'order_terms' => env('ORDER_TERMS', 'Al confirmar el pedido, el cliente acepta que el adelanto no se devuelve si lo cancela.'),
+
+    // Inicio con botones grandes, menú corto y pantalla de Cuentas. Si no se indica, se activa junto con la producción
+    'simple_mode' => env('SIMPLE_MODE', env('PRODUCTION_ENABLED', false)),
+    // La caja se abre sola con el primer cobro del día, con el efectivo que se dejó al cerrar
+    'auto_open_cash' => env('AUTO_OPEN_CASH', env('SIMPLE_MODE', env('PRODUCTION_ENABLED', false))),
+    // Una sola caja para toda la sucursal (varias personas, un solo cajón de dinero). En false, una por usuario
+    'shared_cash' => env('SHARED_CASH', env('SIMPLE_MODE', env('PRODUCTION_ENABLED', false))),
 
     // true = la cola (envíos a SUNAT) la procesa el programador de tareas, sin un proceso aparte
     'queue_via_scheduler' => env('QUEUE_VIA_SCHEDULER', false),

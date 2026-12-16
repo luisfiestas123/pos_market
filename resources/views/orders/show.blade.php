@@ -48,6 +48,20 @@
             </section>
         @endif
 
+        {{-- Lo más común: paga lo que falta y se lleva todo --}}
+        @php($canFinish = $order->isActive() && $order->items->every(fn ($i) => $i->pending() <= 0 || ! $i->product?->track_stock || (float) ($i->product->stocks->first()->quantity ?? 0) >= $i->pending()))
+        @if ($canFinish)
+            <form method="POST" action="{{ route('orders.deliver', $order) }}" class="rounded-xl bg-white p-4 shadow" x-data="{ busy: false }" @submit="busy ? $event.preventDefault() : busy = true">
+                @csrf <input type="hidden" name="token" value="{{ $token }}">
+                @foreach ($order->items as $i)<input type="hidden" name="quantities[{{ $i->id }}]" value="{{ $i->pending() }}">@endforeach
+                <input type="hidden" name="amount" value="{{ number_format($order->balance(), 2, '.', '') }}">
+                @if ($order->balance() > 0)
+                    <label class="mb-2 flex items-center justify-between gap-2">Paga con<select name="method" class="rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected($k === 'yape')>{{ $v }}</option>@endforeach</select></label>
+                @endif
+                <button :disabled="busy" class="w-full rounded-xl bg-green-600 py-4 text-lg font-semibold text-white disabled:opacity-50">{{ $order->balance() > 0 ? 'Cobrar '.$money($order->balance()).' y entregar todo' : 'Entregar todo (ya está pagado)' }}</button>
+            </form>
+        @endif
+
         {{-- Productos y entrega --}}
         <section class="rounded-xl bg-white p-4 shadow">
             <h3 class="mb-2 font-semibold">Productos</h3>
@@ -70,7 +84,7 @@
                     </div>
                 @endforeach
                 @if ($order->isActive())
-                    <button type="button" x-show="!open" @click="open = true" class="mt-2 w-full rounded-xl bg-indigo-600 py-3 font-semibold text-white">Entregar</button>
+                    <button type="button" x-show="!open" @click="open = true" class="mt-2 w-full rounded-xl border border-indigo-600 py-3 font-semibold text-indigo-700">Entregar una parte o al crédito</button>
                     <div x-show="open" x-cloak class="mt-2 space-y-3 border-t pt-3">
                         @if ($order->balance() > 0)
                             <p class="text-sm">Saldo del pedido: <b>{{ $money($order->balance()) }}</b>. Si te paga ahora, escribe cuánto.</p>

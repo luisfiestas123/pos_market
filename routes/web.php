@@ -112,6 +112,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'store', 'show']);
         Route::post('purchases/{purchase}/void', [PurchaseController::class, 'void'])->name('purchases.void');
 
+        // Cuentas por día, semana y mes (modo simple)
+        Route::get('accounts', \App\Http\Controllers\AccountsController::class)->name('accounts.index')->middleware(\App\Http\Middleware\EnsureFeature::class.':simple_mode');
+
         // Entrada de productos terminados (solo si PRODUCTION_ENABLED=true)
         Route::get('production', [\App\Http\Controllers\ProductionController::class, 'index'])->name('production.index');
         Route::post('production', [\App\Http\Controllers\ProductionController::class, 'store'])->name('production.store')->middleware('throttle:30,1');

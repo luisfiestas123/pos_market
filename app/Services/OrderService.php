@@ -50,6 +50,22 @@ class OrderService
         });
     }
 
+    /** Paga todo y se lo lleva: crea el pedido, cobra y entrega en un solo paso. Si falta stock, no se guarda nada. */
+    public function createAndDeliver(array $data, User $user): Order
+    {
+        return DB::transaction(function () use ($data, $user) {
+            $this->requireSession($user);
+            $order = $this->create(['mode' => 'confirm', 'advance' => 0] + $data, $user)->load('items');
+            $this->deliver(
+                $order, $order->items->pluck('quantity', 'id')->all(),
+                ['method' => $data['advance_method'] ?? 'cash', 'amount' => (float) $order->total, 'reference' => $data['advance_reference'] ?? null],
+                null, $user,
+            );
+
+            return $order->refresh();
+        });
+    }
+
     /** Cambia productos, precios o fechas mientras no se haya entregado nada. */
     public function update(Order $order, array $data, User $user): Order
     {
@@ -220,7 +236,7 @@ class OrderService
 
     private function requireSession(User $user): CashSession
     {
-        return $this->cash->lockCurrentFor($user) ?? throw new SaleException('Abre tu caja para registrar el pago.');
+        return $this->cash->lockCurrentFor($user, true) ?? throw new SaleException('Abre tu caja para registrar el pago.');
     }
 
     private function storePayment(Order $order, CashSession $session, string $method, float $amount, ?string $reference, User $user): void

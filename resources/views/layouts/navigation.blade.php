@@ -16,7 +16,7 @@
             ['purchases.index', 'Compras'], ['suppliers.index', 'Proveedores'],
         ];
         if (config('casamarket.production_enabled')) {
-            array_unshift($menu['Inventario'], ['production.index', 'Entrada de producción']);
+            array_unshift($menu['Inventario'], ['production.index', 'Entrada al almacén']);
         }
         $menu['Reportes'] = [['reports.sales', 'Reporte de ventas'], ['assistant.index', 'Asistente IA']];
     }
@@ -30,10 +30,26 @@
         }
     }
 
+    // Modo simple: lo de todos los días a la vista y el resto dentro de «Más» (mismos permisos)
+    $simple = (bool) config('casamarket.simple_mode');
+    if ($simple) {
+        $all = collect($menu)->flatten(1)->keyBy(0);
+        $daily = collect(['orders.index', 'production.index', 'products.index', 'customers.index', 'cash.index']);
+        $menu = ['Día a día' => [['pos.index', 'Venta rápida'], ...$daily->filter(fn ($r) => $all->has($r))->map(fn ($r) => $all[$r])->values()->all()]];
+        if (in_array($role, ['admin', 'manager'])) {
+            $menu['Día a día'][] = ['accounts.index', 'Cuentas'];
+        }
+        $menu['Más'] = $all->except($daily->all())->values()->all();
+    }
+    $mainRoute = $simple && config('casamarket.orders_enabled') ? 'orders.create' : 'pos.index';
+    $mainLabel = $mainRoute === 'orders.create' ? 'Nuevo pedido' : 'Vender';
+
     // Íconos (trazos de 24x24) por ruta
     $icons = [
         'dashboard' => '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
         'pos' => '<path d="M3 4h3l2.5 11h9.5l2-8H7M9 20h.01M17 20h.01"/>',
+        'pos.index' => '<path d="M3 4h3l2.5 11h9.5l2-8H7M9 20h.01M17 20h.01"/>',
+        'accounts.index' => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
         'orders.index' => '<path d="M9 4h6v3H9zM15 5h3a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h3M9 12h6M9 16h4"/>',
         'sales.index' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6"/>',
         'cash.index' => '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
@@ -83,6 +99,10 @@
         $activeGroup = (string) array_key_first($menu);
     }
 
+    if ($activeGroup === '' && $simple) {
+        $activeGroup = 'Día a día';
+    }
+
     $company = $user->branch?->company?->trade_name ?: config('app.name');
     $roleLabel = ['admin' => 'Administrador', 'manager' => 'Encargado', 'cashier' => 'Cajero'][$role] ?? $role;
     $initials = collect(explode(' ', trim($user->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
@@ -94,7 +114,7 @@
         <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <span class="truncate font-bold text-ink">{{ $company }}</span>
-    <a href="{{ route('pos.index') }}" class="ml-auto rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-ink">Vender</a>
+    <a href="{{ route($mainRoute) }}" class="ml-auto flex-none rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-ink">{{ $mainLabel }}</a>
 </div>
 
 {{-- Fondo oscuro detrás del cajón (celular y tablet) --}}
@@ -117,21 +137,21 @@
     {{-- Opciones. Los grupos se abren y cierran; la barra de desplazamiento nunca se ve (ver .sidebar-scroll en app.css) --}}
     <nav x-data="{ group: @js($activeGroup) }" class="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2" aria-label="Menú principal">
         {{-- Vender --}}
-        <a href="{{ route('pos.index') }}" title="Vender"
+        <a href="{{ route($mainRoute) }}" title="{{ $mainLabel }}"
            :class="collapsed ? 'lg:justify-center lg:px-0' : ''"
            class="flex items-center gap-3 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-ink hover:bg-amber-300">
             {!! $svg($icons['pos']) !!}
-            <span :class="collapsed ? 'lg:hidden' : ''">Vender</span>
+            <span :class="collapsed ? 'lg:hidden' : ''">{{ $mainLabel }}</span>
         </a>
 
         {{-- Dashboard --}}
         @php($active = request()->routeIs('dashboard'))
-        <a href="{{ route('dashboard') }}" title="Resumen"
+        <a href="{{ route('dashboard') }}" title="{{ $simple ? 'Inicio' : 'Resumen' }}"
            :class="collapsed ? 'lg:justify-center lg:px-0' : ''"
            @class(['mt-1 flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors', 'bg-brand font-semibold text-ink' => $active, 'text-slate-300 hover:bg-ink-700 hover:text-white' => ! $active])
            @if ($active) aria-current="page" @endif>
             {!! $svg($icons['dashboard']) !!}
-            <span :class="collapsed ? 'lg:hidden' : ''">Resumen</span>
+            <span :class="collapsed ? 'lg:hidden' : ''">{{ $simple ? 'Inicio' : 'Resumen' }}</span>
         </a>
 
         {{-- Grupos por rol --}}

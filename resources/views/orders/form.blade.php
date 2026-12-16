@@ -83,7 +83,7 @@
 
             @unless ($order->exists)
                 <section class="rounded-xl bg-white p-4 shadow">
-                    <h3 class="font-semibold">Adelanto <span class="text-sm font-normal text-gray-500">(solo si confirma ahora)</span></h3>
+                    <h3 class="font-semibold">Adelanto <span class="text-sm font-normal text-gray-500">(o elige solo el medio, si paga todo)</span></h3>
                     <div class="mt-2 flex flex-wrap gap-2">
                         <template x-for="p in [30, 50, 100]" :key="p">
                             <button type="button" @click="advance = (Math.round(total * p) / 100).toFixed(2)" :disabled="!total" class="rounded-lg border border-gray-300 px-4 py-2 disabled:opacity-50" x-text="p + '%'"></button>
@@ -104,6 +104,7 @@
                     <button :disabled="busy" class="rounded-xl bg-green-600 py-3 font-semibold text-white disabled:opacity-50">Guardar cambios</button>
                     <a href="{{ route('orders.show', $order) }}" class="rounded-xl border border-gray-300 bg-white py-3 text-center">Volver</a>
                 @else
+                    <button @click="$refs.mode.value = 'complete'" :disabled="busy" class="rounded-xl bg-indigo-600 py-3 font-semibold text-white disabled:opacity-50 sm:col-span-2" x-text="'Paga todo y se lo lleva' + (total ? ' · S/ ' + total.toFixed(2) : '')"></button>
                     <button @click="$refs.mode.value = 'confirm'" :disabled="busy" class="rounded-xl bg-green-600 py-3 font-semibold text-white disabled:opacity-50">Confirmar pedido</button>
                     <button @click="$refs.mode.value = 'quote'" :disabled="busy" class="rounded-xl border border-gray-400 bg-white py-3 font-semibold disabled:opacity-50">Guardar como cotización</button>
                 @endif
@@ -176,7 +177,7 @@
                 add(p) {
                     const row = this.rows.find(r => r.id === p.id);
                     if (row) row.qty = (+row.qty || 0) + 1;
-                    else this.rows.push({ id: p.id, name: p.name, qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
+                    else this.rows.push({ track: p.track_stock, id: p.id, name: p.name, qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
                     this.q = ''; this.results = []; this.message = '';
                 },
                 submit(e) {
@@ -185,6 +186,8 @@
                     if (!this.customer && !(this.isNew && this.newName.trim())) return stop('Elige un cliente o escribe el nombre de uno nuevo.');
                     if (!this.rows.length) return stop('Agrega al menos un producto.');
                     if (this.rows.some(r => !(+r.qty > 0))) return stop('Revisa la cantidad de cada producto.');
+                    const short = this.$refs.mode.value === 'complete' && this.rows.find(r => r.track !== false && r.stock < +r.qty);
+                    if (short) return stop(`Solo hay ${short.stock} de «${short.name}». Regístralo en Entrada al almacén o toca «Confirmar pedido».`);
                     if (this.$refs.mode.value === 'confirm' && (parseFloat(this.advance) || 0) > this.total) return stop('El adelanto no puede ser mayor que el total.');
                     this.error = ''; this.busy = true;
                 },

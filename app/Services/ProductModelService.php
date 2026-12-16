@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -18,15 +19,19 @@ class ProductModelService
     {
         return DB::transaction(function () use ($data, $user) {
             $group = (string) Str::uuid();
+            if (filled($data['type_name'] ?? null)) {
+                $data['category_id'] = Category::firstOrCreate(['name' => trim($data['type_name'])])->id;
+            }
+            $entry = ['made' => 'production', 'bought' => 'purchase'][$data['origin'] ?? ''] ?? 'adjustment_in';
 
-            return collect($data['colors'])->map(function (array $c) use ($data, $user, $group) {
-                $color = trim($c['color']);
+            return collect($data['colors'])->map(function (array $c) use ($data, $user, $group, $entry) {
+                $color = trim((string) ($c['color'] ?? ''));
                 $product = Product::create([
                     'category_id' => $data['category_id'] ?? null,
                     'code' => trim($c['code']),
                     'barcode' => filled($c['barcode'] ?? null) ? trim($c['barcode']) : (($data['auto_barcode'] ?? false) ? InternalBarcode::next() : null),
-                    'name' => trim($data['name']).' '.$color,
-                    'color' => $color,
+                    'name' => trim(trim($data['name']).' '.$color),
+                    'color' => $color ?: null,
                     'variant_group' => $group,
                     'unit_code' => 'NIU',
                     'igv_affectation' => $data['igv_affectation'],
@@ -41,7 +46,7 @@ class ProductModelService
 
                 if ((int) ($c['stock'] ?? 0) > 0) {
                     $this->inventory->increase(
-                        $product, $user->branch_id, (int) $c['stock'], 'adjustment_in',
+                        $product, $user->branch_id, (int) $c['stock'], $entry,
                         $user->id, (float) $product->cost_price, null, 'Stock inicial',
                     );
                 }

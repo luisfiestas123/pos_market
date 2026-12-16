@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\SaleException;
+use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\OrderPayment;
 use App\Models\Sale;
@@ -14,20 +15,40 @@ class CashService
 {
     public function currentFor(User $user): ?CashSession
     {
-        return CashSession::open()
+        return $this->boxOf($user)->whereNull('closed_at')->orderBy('id')->first();
+    }
+
+    /** Cajas del usuario, o de toda la sucursal si comparten un solo cajón. */
+    private function boxOf(User $user)
+    {
+        return CashSession::query()
             ->where('branch_id', $user->branch_id)
-            ->where('user_id', $user->id)
-            ->first();
+            ->when(! config('casamarket.shared_cash'), fn ($q) => $q->where('user_id', $user->id));
+    }
+
+    /** Efectivo que se dejó en el último cierre: con eso empieza la siguiente caja. */
+    public function carryOver(User $user): float
+    {
+        return (float) ($this->boxOf($user)->whereNotNull('closed_at')->latest('closed_at')->latest('id')->value('left_amount') ?? 0);
+    }
+
+    /** Caja abierta; si no hay y el negocio lo permite, la abre sola. */
+    public function currentOrOpen(User $user): ?CashSession
+    {
+        return $this->currentFor($user)
+            ?? (config('casamarket.auto_open_cash') ? DB::transaction(fn () => $this->lockCurrentFor($user, true)) : null);
     }
 
     public function open(User $user, float $openingAmount): CashSession
     {
         return DB::transaction(function () use ($user, $openingAmount) {
             // Bloquea al usuario: un doble clic (o dos pestañas) no puede abrir dos cajas
-            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            config('casamarket.shared_cash')
+                ? Branch::whereKey($user->branch_id)->lockForUpdate()->firstOrFail()
+                : User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if ($this->currentFor($user)) {
-                throw new SaleException('Ya tienes una caja abierta.');
+            if ($this->boxOf($user)->whereNull('closed_at')->lockForUpdate()->exists()) {
+                throw new SaleException('Ya hay una caja abierta.');
             }
 
             return CashSession::create([
@@ -39,12 +60,20 @@ class CashService
         });
     }
 
-    /** Caja abierta del usuario, bloqueada hasta terminar la transacción: no se puede cerrar a mitad de una venta. */
-    public function lockCurrentFor(User $user): ?CashSession
+    /**
+     * Caja abierta del usuario, bloqueada hasta terminar la transacción: no se puede cerrar a mitad de una venta.
+     * Con $openIfNeeded se abre sola si no hay ninguna (solo si el negocio tiene activada esa opción).
+     */
+    public function lockCurrentFor(User $user, bool $openIfNeeded = false): ?CashSession
     {
         $session = $this->currentFor($user);
+        $session = $session ? $this->lockIfOpen($session->id) : null;
 
-        return $session ? $this->lockIfOpen($session->id) : null;
+        if (! $session && $openIfNeeded && config('casamarket.auto_open_cash')) {
+            $session = $this->open($user, $this->carryOver($user));
+        }
+
+        return $session;
     }
 
     private function lockIfOpen(int $id): ?CashSession
@@ -84,6 +113,9 @@ class CashService
             ?? ($open->count() === 1 ? $open->first() : null);
 
         $session = $candidate ? $this->lockIfOpen($candidate->id) : null;
+        if (! $session && $userId && ($user = User::find($userId))) {
+            $session = $this->lockCurrentFor($user, true);
+        }
         if (! $session) {
             return false;
         }
@@ -140,9 +172,9 @@ class CashService
         });
     }
 
-    public function close(CashSession $session, float $counted, ?string $notes = null): CashSession
+    public function close(CashSession $session, float $counted, ?string $notes = null, ?float $left = null): CashSession
     {
-        return DB::transaction(function () use ($session, $counted, $notes) {
+        return DB::transaction(function () use ($session, $counted, $notes, $left) {
             // Se relee con bloqueo: un segundo cierre no puede cambiar el primero, ni quedar fuera una venta en curso
             $session = $this->lockIfOpen($session->id) ?? throw new SaleException('La caja ya está cerrada.');
 
@@ -153,6 +185,7 @@ class CashService
                 'difference' => round($counted - $expected, 2),
                 'closed_at' => now(),
                 'notes' => $notes,
+                'left_amount' => $left === null ? null : min($left, $counted),
             ]);
 
             return $session;

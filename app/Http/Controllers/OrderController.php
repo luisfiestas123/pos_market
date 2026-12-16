@@ -58,10 +58,7 @@ class OrderController extends Controller
         return match ($tab) {
             'quotes' => $query->where('status', 'quote'),
             'closed' => $query->whereIn('status', ['delivered', 'cancelled'])->whereColumn('owed_total', '<=', 'paid_amount'),
-            // Debe algo que ya recibió, o canceló y se le sigue cobrando
-            'receivable' => $query->whereColumn('owed_total', '>', 'paid_amount')->where(fn ($w) => $w
-                ->whereIn('status', ['delivered', 'cancelled'])
-                ->orWhereRaw('(SELECT COALESCE(SUM(ROUND(oi.delivered_quantity * oi.unit_price, 2)), 0) FROM order_items oi WHERE oi.order_id = orders.id) > orders.paid_amount')),
+            'receivable' => $query->receivable(),
             default => $query->whereIn('status', Order::ACTIVE),
         };
     }
@@ -103,9 +100,13 @@ class OrderController extends Controller
     public function store(OrderRequest $request): RedirectResponse
     {
         return $this->once($request, function () use ($request) {
-            $order = $this->orders->create($request->validated(), $request->user());
+            $complete = $request->validated('mode') === 'complete';
+            $order = $complete
+                ? $this->orders->createAndDeliver($request->validated(), $request->user())
+                : $this->orders->create($request->validated(), $request->user());
 
-            return redirect()->route('orders.show', $order)->with('status', $order->status === 'quote' ? 'Cotización guardada.' : 'Pedido confirmado.');
+            return redirect()->route('orders.show', $order)
+                ->with('status', $complete ? 'Cobrado y entregado. El stock ya está actualizado.' : ($order->status === 'quote' ? 'Cotización guardada.' : 'Pedido confirmado.'));
         });
     }
 
@@ -291,7 +292,7 @@ class OrderController extends Controller
             $price = $i['price'] !== null ? round((float) $i['price'], 2) : null;
 
             return [
-                'id' => $p->id, 'name' => $p->name, 'qty' => $i['qty'], 'normal' => round((float) $p->sale_price, 2),
+                'id' => $p->id, 'track' => (bool) $p->track_stock, 'name' => $p->name, 'qty' => $i['qty'], 'normal' => round((float) $p->sale_price, 2),
                 'wholesale' => $p->hasWholesalePrice() ? round((float) $p->wholesale_price, 2) : null,
                 'special' => $price !== null && abs($price - $auto) >= 0.005 ? $price : null, // respeta el precio ya acordado
                 'stock' => (float) ($p->stocks->first()->quantity ?? 0),
