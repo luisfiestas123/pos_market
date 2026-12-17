@@ -34,7 +34,7 @@ class PosController extends Controller
     {
         $branchId = $request->user()->branch_id;
 
-        $products = Product::active()
+        $products = Product::active()->where('code', '!=', Product::SERVICE_CODE)
             ->with(['fitments', 'stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($request->string('q')->toString())
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->integer('category')))
@@ -45,6 +45,7 @@ class PosController extends Controller
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'code' => $p->code,
+                'category_id' => $p->category_id,
                 'barcode' => $p->barcode,
                 'name' => $p->name,
                 'fits' => $p->fitmentLabel(), // motos compatibles

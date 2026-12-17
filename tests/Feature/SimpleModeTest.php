@@ -343,6 +343,94 @@ class SimpleModeTest extends TestCase
         $this->assertEquals(3, $next->viewData('groups')['Por fecha de entrega'][0]['items'][0]['ready']);
     }
 
+    public function test_extra_works_are_charged_shown_and_remembered(): void
+    {
+        $type = \App\Models\Category::create(['name' => 'Carenado completo']);
+        $this->fairing->update(['category_id' => $type->id]);
+        $paint = ['name' => 'Pintado', 'detail' => 'Rojo con negro', 'price' => 350];
+        $items = fn (int $qty, array $extras) => ['items' => [['product_id' => $this->fairing->id, 'quantity' => $qty, 'extras' => $extras]]];
+
+        // 2 x (200 + 350 + stickers incluidos) = 1100
+        $this->order($items(2, [$paint, ['name' => 'Stickers', 'detail' => null, 'price' => null]]))->assertSessionHasNoErrors();
+        $order = Order::firstOrFail();
+        $this->assertEquals(1100, $order->total);
+        $this->assertEquals(200, $order->items[0]->basePrice());
+        $this->actingAs($this->owner)->get(route('orders.show', $order))->assertOk()->assertSee('Pintado: Rojo con negro')->assertSee('incluido');
+        $this->actingAs($this->owner)->get(route('orders.pdf', $order))->assertOk();
+
+        // El taller ve el trabajo aunque la pieza ya esté en almacén, y nunca el precio
+        $page = $this->actingAs($this->cashier)->get(route('orders.workshop'))->assertOk()->assertSee('Pintado: Rojo con negro');
+        $sheet = view('orders.workshop-pdf', collect($page->original->getData())->only(['period', 'title', 'total', 'company', 'groups', 'summary'])->all())->render();
+        $this->assertStringContainsString('falta el trabajo', $sheet);
+        $this->assertStringNotContainsString('350', $sheet);
+
+        // Se entrega 1: la venta, el stock y las cuentas cuadran
+        $this->actingAs($this->owner)->post(route('orders.deliver', $order), ['token' => (string) Str::uuid(), 'quantities' => [$order->items[0]->id => 1], 'amount' => 450, 'method' => 'yape'])->assertSessionHasNoErrors();
+        $sale = Sale::latest('id')->firstOrFail();
+        $this->assertEquals(550, $sale->total);
+        $this->assertSame('Carenado Bross rojo + Pintado (Rojo con negro), Stickers', $sale->items[0]->description);
+        $this->assertEquals(4, $this->fairing->stockIn($this->branch->id));
+        $r = app(AccountsReport::class)->between($this->branch->id, today(), today());
+        $this->assertEquals(['name' => 'Pintado', 'qty' => 1, 'total' => 350], $r['works'][0]);
+        $this->assertSame('Carenado Bross rojo', $r['top'][0]->description);
+        $this->assertSame('Carenado Bross rojo', $this->tool('top_products', ['period' => 'today'])['products'][0]['product'] ?? 'Carenado Bross rojo');
+        $this->actingAs($this->owner)->get(route('accounts.index'))->assertOk()->assertSee('Trabajos extra');
+
+        // El formulario recuerda el precio por tipo de pieza y los trabajos nuevos quedan como botón
+        $this->order($items(1, [['name' => 'Pulido', 'price' => 60]]));
+        $works = $this->actingAs($this->owner)->get(route('orders.create'))->assertOk()->viewData('works');
+        $this->assertEquals(350, $works['prices']["pintado|{$type->id}"]);
+        $this->assertContains('Pulido', $works['names']);
+        $this->assertSame($works['names'], array_values(array_unique($works['names'])));
+
+        $this->order($items(1, [['name' => '', 'price' => 10]]))->assertSessionHasErrors();
+        $this->order($items(1, [['name' => 'Pintado', 'price' => -10]]))->assertSessionHasErrors();
+        $this->assertSame(2, Order::count());
+    }
+
+    public function test_customer_leaves_the_motorcycle_for_a_full_service(): void
+    {
+        $service = Product::service();
+        $this->assertTrue($service->is(Product::service()));
+        $data = [
+            'items' => [['product_id' => $service->id, 'quantity' => 1, 'extras' => [['name' => 'Pintado', 'detail' => 'Verde', 'price' => 900], ['name' => 'Envío', 'price' => 100]]]],
+            'bike' => 'ZX6R 2012', 'bike_plate' => 'abc-123', 'bike_notes' => 'Rayón en el tanque', 'ship_to' => 'Cusco, agencia',
+        ];
+        $this->order($data)->assertSessionHasNoErrors();
+        $order = Order::firstOrFail();
+        $this->assertEquals(1000, $order->total);
+        $this->assertSame('ABC-123', $order->bike_plate);
+        $this->assertFalse($order->hasBikeHere());
+        $this->actingAs($this->owner)->get(route('orders.show', $order))->assertOk()->assertSee('La moto ya llegó')->assertSee('Cusco, agencia');
+
+        $this->actingAs($this->cashier)->post(route('orders.bike', $order))->assertSessionHasNoErrors();
+        $this->assertTrue($order->fresh()->hasBikeHere());
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee('1 moto de cliente en el taller');
+        $this->actingAs($this->owner)->get(route('orders.workshop'))->assertOk()->assertSee('ZX6R 2012')->assertSee('en el taller');
+        $this->actingAs($this->owner)->get(route('orders.workshop.pdf'))->assertOk();
+        $this->actingAs($this->owner)->get(route('orders.pdf', $order))->assertOk();
+
+        // Al cambiar el pedido se conserva el día en que llegó
+        $this->travel(2)->days();
+        $arrived = $order->fresh()->bike_arrived_on->toDateString();
+        $this->actingAs($this->owner)->get(route('orders.edit', $order))->assertOk()->assertViewHas('bike', fn ($b) => $b['on'] && $b['here'] && $b['notes'] === 'Rayón en el tanque');
+        $this->actingAs($this->owner)->put(route('orders.update', $order), $data + ['token' => (string) Str::uuid(), 'mode' => 'confirm', 'customer_id' => $this->customer->id, 'bike_here' => 1])->assertSessionHasNoErrors();
+        $this->assertSame($arrived, $order->fresh()->bike_arrived_on->toDateString());
+
+        // Se entrega sin tocar el stock, y el servicio no aparece en la venta rápida ni como pieza por fabricar
+        $order = $order->fresh();
+        $this->actingAs($this->owner)->post(route('orders.deliver', $order), ['token' => (string) Str::uuid(), 'quantities' => [$order->items()->first()->id => 1], 'amount' => 900, 'method' => 'cash'])->assertSessionHasNoErrors();
+        $this->assertSame('delivered', $order->fresh()->status);
+        $this->assertSame('Servicio: Pintado (Verde), Envío', Sale::firstOrFail()->items[0]->description);
+        $this->assertSame(0, app(AccountsReport::class)->between($this->branch->id, today(), today())['without_cost']);
+        $this->actingAs($this->owner)->getJson(route('pos.products', ['q' => 'servicio']))->assertOk()->assertExactJson([]);
+
+        // Un servicio sin precio, o datos de la moto sin decir cuál es, no se guardan
+        $this->order(['items' => [['product_id' => $service->id, 'quantity' => 1, 'extras' => [['name' => 'Pintado']]]]])->assertSessionHasErrors();
+        $this->order(['bike_notes' => 'Rayón'])->assertSessionHasErrors('bike');
+        $this->assertSame(1, Order::count());
+    }
+
     public function test_urgent_and_details_are_kept_when_the_order_changes(): void
     {
         $this->order(['mode' => 'quote']);

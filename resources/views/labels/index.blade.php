@@ -136,7 +136,7 @@
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_store" class="rounded border-stone-300"> Nombre de la tienda</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_datetime" class="rounded border-stone-300"> Fecha y hora de impresión</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_name" class="rounded border-stone-300"> Nombre del producto</label>
-                        <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_category" class="rounded border-stone-300"> Categoría</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_category" class="rounded border-stone-300"> {{ config('casamarket.parts_catalog') ? 'Marca y modelo de la moto' : 'Categoría' }}</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_code" class="rounded border-stone-300"> Número del código bajo las barras</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_price" class="rounded border-stone-300"> Precio de venta</label>
                         <label class="flex items-center gap-2" x-show="opt.media === 'thermal'"><input type="checkbox" x-model="opt.show_border" class="rounded border-stone-300"> Borde punteado para cortar</label>
@@ -216,7 +216,7 @@
                         this.opt.show_store = true; this.opt.show_datetime = true; this.opt.show_category = true;
                     } else {
                         m === 'roll' ? this.applyRoll() : this.applySheet();
-                        this.opt.show_store = false; this.opt.show_datetime = false; this.opt.show_category = false;
+                        this.opt.show_store = false; this.opt.show_datetime = false; this.opt.show_category = @js((bool) config('casamarket.parts_catalog'));
                     }
                 },
                 applyThermal() {

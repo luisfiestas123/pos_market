@@ -121,12 +121,17 @@ class LabelPdf
     public static function labelFor(Product $p, array $cfg, array $meta, BarcodeGeneratorSVG $generator): array
     {
         [$value, $type] = self::barcodeFor($p);
+        $category = mb_strimwidth((string) ($p->category?->name ?? ''), 0, $cfg['category_chars'] ?? 30, '…');
+        // En repuestos, el tipo ya va en el nombre: esa línea lleva la marca y el modelo de la moto
+        $moto = config('casamarket.parts_catalog') ? mb_strimwidth($p->motorcycleLine(), 0, ($cfg['category_chars'] ?? 30) + 2, '…') : '';
 
         return [
+            'detail' => $moto !== '' ? $moto : $category,
+            'detail_title' => $moto !== '' ? 'Moto' : 'Categoría',
             'store' => mb_strimwidth((string) ($meta['store'] ?? ''), 0, $cfg['store_chars'] ?? 40, '…'),
             'printed_at' => (string) ($meta['printed_at'] ?? now()->format('d/m/Y H:i')),
             'name' => mb_strimwidth((string) $p->name, 0, $cfg['name_chars'], '…'),
-            'category' => mb_strimwidth((string) ($p->category?->name ?? ''), 0, $cfg['category_chars'] ?? 30, '…'),
+            'category' => $category,
             'value' => $value,
             'svg' => base64_encode($generator->getBarcode($value, $type, 2, 60)),
             'price' => (float) $p->sale_price > 0

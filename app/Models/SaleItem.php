@@ -10,12 +10,13 @@ class SaleItem extends Model
     protected $fillable = [
         'sale_id', 'product_id', 'description', 'unit_code', 'igv_affectation',
         'quantity', 'unit_price', 'unit_value', 'unit_cost',
-        'discount', 'taxable_base', 'igv', 'total', 'price_type', 'list_price', 'order_item_id',
+        'discount', 'taxable_base', 'igv', 'total', 'price_type', 'list_price', 'order_item_id', 'extras',
     ];
 
     protected function casts(): array
     {
         return [
+            'extras' => 'array',
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:4',
             'unit_value' => 'decimal:4',

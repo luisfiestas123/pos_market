@@ -25,8 +25,11 @@
                     </div>
                     @foreach ($o['items'] as $i)
                         <p class="mt-2 border-t pt-2 text-sm"><b>{{ $num($i['pending']) }} × {{ $i['name'] }}</b>@if ($i['ready'] > 0) · {{ $i['make'] > 0 ? 'hacer '.$num($i['make']).', hay '.$num($i['ready']).' en almacén' : 'hay en almacén' }}@endif
+                            @foreach ($i['works'] as $x)<span class="block">☐ {{ $x['name'] }}{{ $x['detail'] ? ': '.$x['detail'] : '' }}</span>@endforeach
                             @if ($i['notes'])<span class="block text-gray-700">{{ $i['notes'] }}</span>@endif</p>
                     @endforeach
+                    @if ($o['bike'])<p class="mt-2 text-sm">Moto: <b>{{ $o['bike'] }}</b>{{ $o['bike_plate'] ? ' · '.$o['bike_plate'] : '' }} · {{ $o['bike_arrived_on'] ? 'en el taller' : 'aún no llega' }}</p>@endif
+                    @if ($o['ship_to'])<p class="mt-1 text-sm">Enviar a: {{ $o['ship_to'] }}</p>@endif
                     @if ($o['notes'])<p class="mt-2 whitespace-pre-line rounded-lg bg-amber-50 p-2 text-sm">{{ $o['notes'] }}</p>@endif
                 </a>
             @endforeach

@@ -29,6 +29,9 @@ use App\Http\Controllers\PrinterSettingsController;
 // Las rutas de login las aporta Laravel Breeze (routes/auth.php).
 Route::redirect('/', '/dashboard');
 
+// Mantiene viva la sesión mientras la pantalla está en uso (la llama layouts/app)
+Route::get('session/keep', fn () => response()->json(['token' => csrf_token()])->header('Cache-Control', 'no-store'))->middleware('auth')->name('session.keep');
+
 // Perfil (de Breeze): el menú enlaza a estas rutas
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -76,6 +79,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('{order}/confirm', 'confirm')->name('confirm');
             Route::post('{order}/status', 'status')->name('status');
             Route::post('{order}/urgent', 'urgent')->name('urgent');
+            Route::post('{order}/bike', 'bikeArrived')->name('bike');
             Route::post('{order}/payments', 'pay')->name('pay')->middleware('throttle:30,1');
             Route::post('{order}/deliver', 'deliver')->name('deliver')->middleware('throttle:30,1');
 

@@ -22,7 +22,7 @@
                 <div class="row" style="height: {{ $sz['name'] }}mm; font-size: 10pt; font-weight: bold; line-height: 1.15;">{{ $label['name'] }}</div>
             @endif
             @if ($cfg['show_category'])
-                <div class="row" style="height: {{ $sz['category'] }}mm; font-size: 10pt; font-weight: bold; line-height: 1.3; white-space: nowrap;">Categoría: {{ $label['category'] !== '' ? $label['category'] : '—' }}</div>
+                <div class="row" style="height: {{ $sz['category'] }}mm; font-size: 10pt; font-weight: bold; line-height: 1.3; white-space: nowrap;">{{ $label['detail_title'] }}: {{ $label['detail'] !== '' ? $label['detail'] : '—' }}</div>
             @endif
             <div class="row" style="height: {{ $sz['bar'] }}mm;">
                 <img src="data:image/svg+xml;base64,{{ $label['svg'] }}" style="width: {{ $cfg['bar_w'] }}mm; height: {{ $cfg['bar_h'] }}mm;">

@@ -96,9 +96,13 @@ class SalesAnalytics
 
     public function topProducts(string $from, string $to, int $limit, string $sortBy): array
     {
+        // En los pedidos la descripción lleva los trabajos extra: se agrupa por la pieza
+        $byOrder = (bool) config('casamarket.orders_enabled');
+        $name = $byOrder ? 'COALESCE((SELECT p.name FROM products p WHERE p.id = sale_items.product_id), MAX(sale_items.description))' : 'sale_items.description';
+
         return $this->items($from, $to)
-            ->selectRaw('sale_items.description as name, SUM(sale_items.quantity) as quantity, SUM(sale_items.total) as amount, SUM('.$this->profitSql().') as profit', $this->profitBindings())
-            ->groupBy('sale_items.product_id', 'sale_items.description')
+            ->selectRaw($name.' as name, SUM(sale_items.quantity) as quantity, SUM(sale_items.total) as amount, SUM('.$this->profitSql().') as profit', $this->profitBindings())
+            ->groupBy($byOrder ? ['sale_items.product_id'] : ['sale_items.product_id', 'sale_items.description'])
             ->orderByDesc($sortBy === 'quantity' ? 'quantity' : 'amount')
             ->limit($limit)->get()
             ->map(fn ($r) => [

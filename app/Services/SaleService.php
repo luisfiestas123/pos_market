@@ -137,7 +137,7 @@ class SaleService
         // Precio y descripción son los del pedido, aunque el producto haya cambiado después
         foreach ($lines as $i => $l) {
             $calc['lines'][$i] = [
-                'description' => $l['item']->description, 'price_type' => $l['item']->price_type,
+                'description' => mb_strimwidth($l['item']->fullDescription(), 0, 250, '…'), 'extras' => $l['item']->extras, 'price_type' => $l['item']->price_type,
                 'list_price' => $l['item']->list_price, 'order_item_id' => $l['item']->id,
             ] + $calc['lines'][$i];
         }
@@ -277,7 +277,8 @@ class SaleService
 
             $priceType = $wholesale && $product->hasWholesalePrice() ? 'wholesale' : 'normal';
             $unitPrice = (float) ($priceType === 'wholesale' ? $product->wholesale_price : $product->sale_price);
-            if ($unitPrice <= 0) {
+            // Un servicio no tiene precio propio: vale lo acordado en el pedido
+            if ($unitPrice <= 0 && ! ($canSetPrice && isset($row['unit_price']) && $product->isService())) {
                 throw new SaleException("{$product->name} no tiene precio de venta: corrígelo antes de venderlo.");
             }
 

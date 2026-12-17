@@ -260,8 +260,8 @@ class ThermalPrinter
                 }
                 $p->size(1, 1)->bold(false);
             }
-            if ($flag('show_category') && $label['category'] !== '') {
-                $p->bold()->line('Categoría: '.$label['category'])->bold(false);
+            if ($flag('show_category') && $label['detail'] !== '') {
+                $p->bold()->line($label['detail_title'].': '.$label['detail'])->bold(false);
             }
             $p->feed(1)->barcode($value, $kind, 80, $flag('show_code'));
             if ($flag('show_price')) {

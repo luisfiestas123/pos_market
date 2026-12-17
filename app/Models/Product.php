@@ -14,6 +14,9 @@ class Product extends Model
     /** Unidades SUNAT que admiten cantidades con decimales (peso). Agregar 'LTR' si algún día se vende por litro. */
     public const DECIMAL_UNITS = ['KGM'];
 
+    /** Línea de un pedido que es solo trabajo, sin ninguna pieza (por ejemplo, pintar la moto que trae el cliente). */
+    public const SERVICE_CODE = 'SERVICIO';
+
     protected $fillable = [
         'category_id', 'code', 'barcode', 'name', 'image_path', 'unit_code', 'igv_affectation',
         'cost_price', 'sale_price', 'wholesale_price', 'min_stock', 'track_stock', 'is_active',
@@ -30,6 +33,26 @@ class Product extends Model
             'track_stock' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public static function service(): self
+    {
+        $product = static::withTrashed()->firstOrCreate(['code' => self::SERVICE_CODE], [
+            'name' => 'Servicio', 'unit_code' => 'ZZ', 'igv_affectation' => '10', 'sale_price' => 0, 'cost_price' => 0, 'track_stock' => false, 'is_active' => true,
+        ]);
+        if ($product->trashed()) {
+            $product->restore();
+        }
+        if (! $product->is_active || $product->track_stock) {
+            $product->update(['is_active' => true, 'track_stock' => false]);
+        }
+
+        return $product;
+    }
+
+    public function isService(): bool
+    {
+        return $this->code === self::SERVICE_CODE;
     }
 
     public function category(): BelongsTo
@@ -66,6 +89,20 @@ class Product extends Model
     public function fitmentLabel(): string
     {
         return $this->fitments->map->label()->implode(' · ');
+    }
+
+    /** Marca y modelo para la etiqueta: «Yamaha R1» o «Honda Bross, NXR». Los años solo si el nombre no los lleva. */
+    public function motorcycleLine(): string
+    {
+        $years = $this->fitments->map(fn ($f) => ProductFitment::years($f->year_from, $f->year_to))->unique();
+        if ($years->count() > 1) {
+            return $this->fitmentLabel(); // años distintos por moto: se detalla cada una
+        }
+        $line = $this->fitments->groupBy(fn ($f) => trim((string) $f->brand))
+            ->map(fn ($models, $brand) => trim($brand.' '.$models->pluck('model')->implode(', ')))->implode(' · ');
+        $suffix = (string) $years->first();
+
+        return $suffix === '' || str_contains((string) $this->name, $suffix) ? $line : "{$line} {$suffix}";
     }
 
     public function movements(): HasMany

@@ -3,6 +3,8 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,5 +18,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [\App\Http\Middleware\EnsureUserIsActive::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Página abierta demasiado tiempo (419): en vez de una pantalla en blanco, vuelve al formulario con lo escrito
+        $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
+            if ($response->getStatusCode() !== 419) {
+                return $response;
+            }
+            $message = 'La página estuvo abierta mucho tiempo y por seguridad no se guardó. Ya está renovada: vuelve a intentarlo.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'La sesión de esta página venció. Recárgala (F5) y vuelve a intentarlo.'], 419);
+            }
+            // Las claves y los tokens nunca se devuelven al formulario
+            $input = array_filter($request->except('_token', '_method'), fn ($key) => ! preg_match('/pass|key|token|secret|cert/i', (string) $key), ARRAY_FILTER_USE_KEY);
+            $back = redirect()->back()->withInput(array_filter($input, fn ($v) => is_scalar($v) || is_array($v)));
+
+            return $request->user() ? $back->withErrors(['session' => $message]) : $back->with('status', $message);
+        });
     })->create();

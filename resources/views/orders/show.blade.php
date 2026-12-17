@@ -21,6 +21,11 @@
             <div class="mt-3 space-y-1 text-sm">
                 @if ($order->promised_date)<p>Entrega: <b>{{ $order->promised_date->format('d/m/Y') }}</b></p>@endif
                 @if ($order->payment_due_date)<p class="{{ $order->isOverdue() ? 'text-red-700' : '' }}">Fecha límite de pago: <b>{{ $order->payment_due_date->format('d/m/Y') }}</b>{{ $order->isOverdue() ? ' (vencida)' : '' }}</p>@endif
+                @if ($order->bike)
+                    <p>Moto del cliente: <b>{{ $order->bike }}</b>{{ $order->bike_plate ? ' · '.$order->bike_plate : '' }} · {{ $order->bike_arrived_on ? 'llegó el '.$order->bike_arrived_on->format('d/m/Y') : 'aún no llega' }}</p>
+                    @if ($order->bike_notes)<p class="whitespace-pre-line text-gray-700">Cómo llegó: {{ $order->bike_notes }}</p>@endif
+                @endif
+                @if ($order->ship_to)<p>Enviar a: <b>{{ $order->ship_to }}</b></p>@endif
                 @if ($order->notes)<p class="whitespace-pre-line text-gray-700">{{ $order->notes }}</p>@endif
                 @if ($order->status === 'cancelled')<p class="text-red-700">Cancelado el {{ $order->cancelled_at->format('d/m/Y') }}: {{ $order->cancel_reason }}. {{ $order->balance() > 0 ? 'El saldo se sigue cobrando.' : '' }}</p>@endif
             </div>
@@ -31,6 +36,7 @@
                 @if ($order->isActive() || $order->status === 'quote')
                     <form method="POST" action="{{ route('orders.urgent', $order) }}">@csrf<button class="rounded-lg border px-4 py-2 {{ $order->is_urgent ? 'border-red-700 bg-red-700 text-white' : 'border-red-700 text-red-700' }}">{{ $order->is_urgent ? 'Urgente ✓' : 'Marcar urgente' }}</button></form>
                 @endif
+                @if ($order->isActive() && $order->bike && ! $order->bike_arrived_on)<form method="POST" action="{{ route('orders.bike', $order) }}">@csrf<button class="rounded-lg bg-ink px-4 py-2 text-white">La moto ya llegó</button></form>@endif
                 @if ($canManage && $editable)<a href="{{ route('orders.edit', $order) }}" class="rounded-lg border border-gray-300 px-4 py-2">Cambiar</a>@endif
             </div>
         </section>
@@ -77,6 +83,10 @@
                         <div class="min-w-0 flex-1 basis-48">
                             <p class="font-medium">{{ $i->description }}</p>
                             @if ($i->notes)<p class="text-sm text-gray-700">{{ $i->notes }}</p>@endif
+                            @if ($i->extras)
+                                @if ($i->basePrice() > 0)<p class="text-sm text-gray-600">Pieza: {{ $money($i->basePrice()) }}</p>@endif
+                                @foreach ($i->extras as $x)<p class="text-sm">+ {{ $x['name'] }}{{ filled($x['detail'] ?? null) ? ': '.$x['detail'] : '' }} · {{ $x['price'] > 0 ? $money($x['price']) : 'incluido' }}</p>@endforeach
+                            @endif
                             <p class="text-sm text-gray-600">{{ $i->quantity + 0 }} × {{ $money($i->unit_price) }}@if ($i->price_type === 'wholesale') · por mayor @elseif ($i->price_type === 'special') · precio especial @endif</p>
                             @if ($i->delivered_quantity > 0)<p class="text-sm text-green-700">Entregado: {{ $i->delivered_quantity + 0 }} de {{ $i->quantity + 0 }}</p>@endif
                             @if ($order->isActive() && $i->pending() > 0)<p class="text-sm {{ $i->product?->track_stock && $stock < $i->pending() ? 'text-amber-800' : 'text-gray-600' }}">{{ $i->product?->track_stock ? 'Stock: '.($stock + 0).($stock < $i->pending() ? ' · falta fabricar '.($i->pending() - max(0, $stock)) : '') : '' }}</p>@endif

@@ -56,24 +56,58 @@
                     <p x-show="message" x-cloak class="mt-1 text-sm text-red-600" x-text="message"></p>
                 </div>
                 <ul class="mt-2 divide-y">
-                    <template x-for="(r, i) in rows" :key="r.id">
+                    <template x-for="(r, i) in rows" :key="r.uid">
                         <li class="flex flex-wrap items-center gap-2 py-3">
                             <input type="hidden" :name="`items[${i}][product_id]`" :value="r.id">
                             <template x-if="r.special"><input type="hidden" :name="`items[${i}][unit_price]`" :value="r.special"></template>
                             <div class="min-w-0 flex-1 basis-full sm:basis-40">
                                 <p class="font-medium" x-text="r.name"></p>
-                                <p class="text-xs" :class="r.stock >= (+r.qty || 0) ? 'text-gray-500' : 'text-amber-800'" x-text="r.stock >= (+r.qty || 0) ? 'En stock: ' + r.stock : 'En stock: ' + r.stock + ' · habrá que fabricar'"></p>
+                                <p x-show="!r.service" class="text-xs" :class="r.stock >= (+r.qty || 0) ? 'text-gray-500' : 'text-amber-800'" x-text="r.stock >= (+r.qty || 0) ? 'En stock: ' + r.stock : 'En stock: ' + r.stock + ' · habrá que fabricar'"></p>
                             </div>
                             <label class="text-xs text-gray-600">Cantidad<input type="number" inputmode="decimal" step="any" min="0" :name="`items[${i}][quantity]`" x-model="r.qty" class="mt-1 block w-20 rounded-lg border-gray-300 text-center text-base text-black"></label>
-                            <label class="text-xs text-gray-600">Precio S/<input type="number" inputmode="decimal" step="0.01" min="0.01" :value="price(r)" @change="setPrice(r, $event)" :readonly="!canPrice" class="mt-1 block w-28 rounded-lg border-gray-300 text-right text-base text-black read-only:bg-gray-50"></label>
+                            <label x-show="!r.service" class="text-xs text-gray-600">Precio S/<input type="number" inputmode="decimal" step="0.01" :min="r.service ? 0 : 0.01" :value="price(r)" @change="setPrice(r, $event)" :readonly="!canPrice" class="mt-1 block w-28 rounded-lg border-gray-300 text-right text-base text-black read-only:bg-gray-50"></label>
                             <span class="ml-auto w-24 text-right font-semibold" x-text="'S/ ' + line(r).toFixed(2)"></span>
                             <button type="button" @click="rows.splice(i, 1)" class="h-11 w-9 text-red-600" aria-label="Quitar">✕</button>
-                            <input :name="`items[${i}][notes]`" x-model="r.note" maxlength="300" placeholder="Cómo lo quiere (opcional): rojo mate, sin faro…" aria-label="Detalle de la pieza para el taller" class="basis-full rounded-lg border-gray-300 text-sm">
+                            <input :name="`items[${i}][notes]`" x-model="r.note" maxlength="300" placeholder="Otro detalle (opcional): sin faro, con base…" aria-label="Detalle de la pieza para el taller" class="order-last basis-full rounded-lg border-gray-300 text-sm">
+
+                            {{-- Trabajos extra de esta pieza --}}
+                            <div class="basis-full space-y-2">
+                                <template x-for="(x, j) in r.extras" :key="x.uid">
+                                    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-2">
+                                        <input type="hidden" :name="`items[${i}][extras][${j}][name]`" :value="x.name">
+                                        <b x-show="!x.custom" class="w-24 flex-none text-sm" x-text="x.name"></b>
+                                        <input x-show="x.custom" x-model="x.name" maxlength="40" placeholder="¿Qué trabajo?" aria-label="Nombre del trabajo" class="w-36 rounded-lg border-gray-300 text-sm">
+                                        <input :name="`items[${i}][extras][${j}][detail]`" x-model="x.detail" maxlength="150" :placeholder="hint(x.name)" aria-label="Detalle del trabajo" class="min-w-0 flex-1 basis-32 rounded-lg border-gray-300 text-sm">
+                                        <label class="flex items-center gap-1 text-sm">S/<input type="number" inputmode="decimal" step="0.01" min="0" :name="`items[${i}][extras][${j}][price]`" x-model="x.price" aria-label="Precio del trabajo" class="w-24 rounded-lg border-gray-300 text-right"></label>
+                                        <button type="button" @click="r.extras.splice(j, 1)" class="h-10 w-8 text-red-600" aria-label="Quitar trabajo">✕</button>
+                                        <p x-show="!(+x.price > 0)" class="basis-full text-xs text-amber-800">Sin precio: saldrá como «incluido».</p>
+                                    </div>
+                                </template>
+                                <div class="flex flex-wrap gap-2">
+                                    <template x-for="name in works.names" :key="name">
+                                        <button type="button" x-show="!hasWork(r, name)" @click="addWork(r, name)" class="rounded-full border border-gray-300 bg-white px-3 py-2 text-sm" x-text="'+ ' + name"></button>
+                                    </template>
+                                    <button type="button" @click="addWork(r, '')" class="rounded-full border border-dashed border-gray-500 px-3 py-2 text-sm">+ Otro trabajo</button>
+                                </div>
+                            </div>
                         </li>
                     </template>
                 </ul>
+                <button type="button" @click="addService()" class="mt-2 rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm font-medium">+ Solo trabajo, sin pieza (ej.: pintar su moto)</button>
                 <p x-show="!rows.length" class="mt-3 rounded-lg bg-gray-50 py-5 text-center text-sm text-gray-500">Agrega lo que pidió el cliente.</p>
                 <p class="mt-3 flex items-baseline justify-between border-t pt-3"><span>Total</span><b class="text-2xl" x-text="'S/ ' + total.toFixed(2)"></b></p>
+            </section>
+
+            {{-- Moto del cliente y envío --}}
+            <section class="space-y-3 rounded-xl bg-white p-4 shadow">
+                <label class="flex items-center gap-3 font-semibold"><input type="checkbox" x-model="bike.on" class="h-6 w-6 rounded border-gray-400">El cliente deja su moto en el taller</label>
+                <div x-show="bike.on" x-cloak class="grid gap-3 sm:grid-cols-3">
+                    <label class="text-sm sm:col-span-2">¿Qué moto?<input name="bike" x-model="bike.name" :disabled="!bike.on" maxlength="120" placeholder="Kawasaki ZX6R 2012 verde" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
+                    <label class="text-sm">Placa (opcional)<input name="bike_plate" x-model="bike.plate" :disabled="!bike.on" maxlength="20" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base uppercase"></label>
+                    <label class="text-sm sm:col-span-3">¿Cómo llega? (rayones, piezas que faltan, accesorios)<textarea name="bike_notes" x-model="bike.notes" :disabled="!bike.on" rows="2" maxlength="500" class="mt-1 w-full rounded-lg border-gray-300 text-base"></textarea></label>
+                    <label class="flex items-center gap-3 sm:col-span-3"><input type="checkbox" name="bike_here" value="1" x-model="bike.here" :disabled="!bike.on" class="h-6 w-6 rounded border-gray-400">Ya está en el taller <span class="text-sm text-gray-600">(si viene de provincia, márcalo cuando llegue)</span></label>
+                </div>
+                <label class="block text-sm">Enviar a (solo si va a provincia)<input name="ship_to" value="{{ old('ship_to', $order->ship_to) }}" maxlength="200" placeholder="Ciudad y agencia" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
             </section>
 
             <section class="grid gap-4 rounded-xl bg-white p-4 shadow sm:grid-cols-2">
@@ -127,7 +161,7 @@
     <script>
         function orderForm() {
             return {
-                rows: @js($rows), customer: @js($customer), canPrice: @js($canPrice),
+                rows: @js($rows), works: @js(['names' => $works['names'], 'prices' => (object) $works['prices']]), serviceId: @js($serviceId), bike: @js($bike), seq: 1000, customer: @js($customer), canPrice: @js($canPrice),
                 isNew: @js(filled(old('new_customer_name'))), newName: @js(old('new_customer_name', '')), newPhone: @js(old('new_customer_phone', '')),
                 custQ: '', custResults: [], q: '', results: [], message: '', error: '', busy: false, advance: @js(old('advance', '')),
                 percents: @js($percents), percent: @js(old('advance_percent', '')), other: false, savePercent: @js((bool) old('save_percent')),
@@ -147,7 +181,16 @@
 
                 auto(normal, wholesale) { return this.customer && this.customer.is_wholesale && wholesale ? wholesale : normal; },
                 price(r) { return r.special || this.auto(r.normal, r.wholesale); },
-                line(r) { return Math.round(((+r.qty || 0) * this.price(r) + Number.EPSILON) * 100) / 100; },
+                extrasOf(r) { return Math.round(r.extras.reduce((s, x) => s + (parseFloat(x.price) || 0), 0) * 100) / 100; },
+                line(r) { return Math.round(((+r.qty || 0) * (this.price(r) + this.extrasOf(r)) + Number.EPSILON) * 100) / 100; },
+                hasWork(r, name) { return r.extras.some(x => x.name.toLowerCase() === name.toLowerCase()); },
+                hint(name) { return { pintado: 'Color: rojo con negro', stickers: 'Qué diseño o logo', 'envío': 'Ciudad o agencia' }[name.toLowerCase()] || 'Detalle (opcional)'; },
+                addWork(r, name) { // recuerda lo último que se cobró por ese trabajo en ese tipo de pieza
+                    r.extras.push({ uid: this.seq++, custom: !name, name, detail: '', price: this.works.prices[name.toLowerCase() + '|' + r.category] ?? '' });
+                },
+                addService() {
+                    this.rows.push({ uid: this.seq++, service: true, category: 0, extras: [], track: false, id: this.serviceId, name: 'Servicio', note: '', qty: 1, normal: 0, wholesale: null, special: null, stock: 0 });
+                },
                 get total() { return Math.round(this.rows.reduce((s, r) => s + this.line(r), 0) * 100) / 100; },
                 setPrice(r, e) {
                     const v = Math.round((parseFloat(e.target.value) || 0) * 100) / 100;
@@ -195,14 +238,15 @@
                             const hit = this.exact(await this.find(code), code);
                             if (!hit) return 'No se encontró ' + code;
                             this.add(hit);
-                            return `${hit.name}: ${this.rows.find(r => r.id === hit.id).qty}`;
+                            return `${hit.name}: ${this.rows.filter(r => r.id === hit.id).reduce((s, r) => s + (+r.qty || 0), 0)}`;
                         } catch (e) { return 'No se pudo buscar. Intenta de nuevo.'; }
                     });
                 },
                 add(p) {
-                    const row = this.rows.find(r => r.id === p.id);
+                    // Si esa pieza ya lleva trabajos o un detalle, la nueva va aparte: puede ser de otro color
+                    const row = this.rows.find(r => r.id === p.id && !r.extras.length && !r.note);
                     if (row) row.qty = (+row.qty || 0) + 1;
-                    else this.rows.push({ track: p.track_stock, id: p.id, name: p.name, note: '', qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
+                    else this.rows.push({ uid: this.seq++, service: false, category: p.category_id || 0, extras: [], track: p.track_stock, id: p.id, name: p.name, note: '', qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
                     this.q = ''; this.results = []; this.message = '';
                 },
                 submit(e) {
@@ -211,6 +255,10 @@
                     if (!this.customer && !(this.isNew && this.newName.trim())) return stop('Elige un cliente o escribe el nombre de uno nuevo.');
                     if (!this.rows.length) return stop('Agrega al menos un producto.');
                     if (this.rows.some(r => !(+r.qty > 0))) return stop('Revisa la cantidad de cada producto.');
+                    if (this.rows.some(r => r.extras.some(x => !x.name.trim()))) return stop('Escribe qué trabajo es, o quítalo con la ✕.');
+                    if (this.rows.some(r => r.service && !r.extras.length)) return stop('Elige qué trabajo lleva el servicio: pintado, stickers…');
+                    if (this.rows.some(r => this.price(r) + this.extrasOf(r) <= 0)) return stop('Escribe el precio del servicio.');
+                    if (this.bike.on && !this.bike.name.trim()) return stop('Escribe qué moto deja el cliente.');
                     const short = this.$refs.mode.value === 'complete' && this.rows.find(r => r.track !== false && r.stock < +r.qty);
                     if (short) return stop(`Solo hay ${short.stock} de «${short.name}». Regístralo en Entrada al almacén o toca «Confirmar pedido».`);
                     if (this.other && (this.savePercent || this.percent !== '') && !(+this.percent >= 1 && +this.percent <= 100)) return stop('El porcentaje de adelanto debe estar entre 1 y 100.');

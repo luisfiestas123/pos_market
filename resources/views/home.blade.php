@@ -36,6 +36,7 @@
                 </dl>
             </a>
         @endif
+        @if ($bikes > 0)<a href="{{ route('orders.workshop', ['period' => 'all']) }}" class="block rounded-xl border border-gray-300 bg-white p-4 text-center">{{ $bikes }} {{ $bikes === 1 ? 'moto de cliente' : 'motos de clientes' }} en el taller</a>@endif
         <div class="grid grid-cols-2 gap-3 text-center">
             <a href="{{ route('cash.index') }}" class="rounded-xl border border-gray-300 bg-white p-4">{{ $cash ? 'Cerrar caja del día' : 'Caja cerrada' }}</a>
             @if ($manager)<a href="{{ route('inventory.index', $low > 0 ? ['low' => 1] : []) }}" class="rounded-xl border border-gray-300 bg-white p-4 {{ $low > 0 ? 'text-red-700' : '' }}">{{ $low > 0 ? $low.' con poco stock' : 'Ver stock' }}</a>@endif

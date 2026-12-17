@@ -59,6 +59,7 @@ class WorkshopAnalytics
             'sold_delivered_pen' => $r['sold'],
             'deliveries_count' => $r['sold_count'],
             'estimated_profit_pen' => $r['margin'],
+            'extra_works' => array_map(fn ($x) => ['work' => $x['name'], 'times' => $x['qty'], 'amount_pen' => $x['total']], $r['works']),
             'products_sold_without_cost' => $r['without_cost'],
             'note' => 'Cobrado = dinero recibido (ventas, adelantos y abonos). Vendido = lo ya entregado. La ganancia es vendido menos costo, antes de gastos; si products_sold_without_cost es mayor que 0, está inflada.',
         ] + ($byDay ? ['by_day' => collect($r['days'])->map(fn ($d) => ['date' => $d['date']->toDateString(), 'in_pen' => $d['in'], 'out_pen' => $d['out']])->all()] : []);
@@ -73,6 +74,7 @@ class WorkshopAnalytics
             'active' => (int) collect(Order::ACTIVE)->sum(fn ($s) => $by[$s] ?? 0),
             'confirmed' => (int) ($by['confirmed'] ?? 0),
             'in_workshop' => (int) ($by['in_progress'] ?? 0),
+            'customer_motorcycles_in_workshop' => $q()->whereIn('status', Order::ACTIVE)->whereNotNull('bike')->whereNotNull('bike_arrived_on')->count(),
             'ready_to_deliver' => (int) ($by['ready'] ?? 0),
             'quotes_without_answer' => (int) ($by['quote'] ?? 0),
             'late' => $q()->whereIn('status', Order::ACTIVE)->whereDate('promised_date', '<', today())->count(),
@@ -105,9 +107,11 @@ class WorkshopAnalytics
                 'status' => $o->status_label,
                 'created' => $o->created_at->toDateString(),
                 'promised_date' => $o->promised_date?->toDateString(),
+                'customer_motorcycle' => $o->bike ? $o->bike.($o->bike_arrived_on ? ' (en el taller desde '.$o->bike_arrived_on->toDateString().')' : ' (aún no llega)') : null,
+                'ship_to' => $o->ship_to,
                 'is_urgent' => (bool) $o->is_urgent,
                 'is_late' => $o->isActive() && $o->promised_date !== null && $o->promised_date->lt(today()),
-                'products' => $o->items->map(fn ($i) => ($i->quantity + 0)." x {$i->description}".($i->delivered_quantity > 0 ? ' (entregado '.($i->delivered_quantity + 0).')' : ''))->all(),
+                'products' => $o->items->map(fn ($i) => ($i->quantity + 0)." x {$i->fullDescription()}".($i->delivered_quantity > 0 ? ' (entregado '.($i->delivered_quantity + 0).')' : ''))->all(),
                 'total_pen' => (float) $o->total, 'paid_pen' => (float) $o->paid_amount, 'balance_pen' => $o->balance(),
             ])->all(),
         ];
@@ -215,7 +219,7 @@ class WorkshopAnalytics
                 'owes_pen' => round(Order::where('branch_id', $this->branchId)->where('customer_id', $c->id)->receivable()->get()->sum(fn (Order $o) => $o->balance()), 2),
                 'last_orders' => $orders->map(fn (Order $o) => [
                     'order' => $o->number, 'status' => $o->status_label, 'date' => $o->created_at->toDateString(), 'promised_date' => $o->promised_date?->toDateString(),
-                    'total_pen' => (float) $o->total, 'balance_pen' => $o->balance(), 'products' => $o->items->map(fn ($i) => ($i->quantity + 0)." x {$i->description}")->all(),
+                    'total_pen' => (float) $o->total, 'balance_pen' => $o->balance(), 'products' => $o->items->map(fn ($i) => ($i->quantity + 0)." x {$i->fullDescription()}")->all(),
                 ])->all(),
             ];
         })->all()] + ($found->isEmpty() ? ['note' => 'No hay clientes con ese nombre.'] : []);

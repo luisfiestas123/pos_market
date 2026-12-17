@@ -135,6 +135,34 @@ class LabelPdfTest extends TestCase
         $this->assertSame('', $without['category']);
     }
 
+    public function test_parts_labels_carry_the_motorcycle_brand(): void
+    {
+        config(['casamarket.parts_catalog' => true]);
+        $cfg = ['name_chars' => 60];
+        $label = fn (Product $p) => LabelPdf::labelFor($p->fresh(), $cfg, [], new BarcodeGeneratorSVG());
+        $moto = fn (string $brand, string $model, ?int $from = null, ?int $to = null) => ['brand' => $brand, 'model' => $model, 'year_from' => $from, 'year_to' => $to];
+
+        $r1 = $this->product(['name' => 'Carenado completo R1 2010–2015 Celeste', 'code' => 'R1']);
+        $r1->fitments()->createMany([$moto('Yamaha', 'R1', 2010, 2015)]);
+        $this->assertSame(['Moto', 'Yamaha R1'], [$label($r1)['detail_title'], $label($r1)['detail']]); // los años ya van en el nombre
+
+        $many = $this->product(['name' => 'Coleta', 'code' => 'C1']);
+        $many->fitments()->createMany([$moto('Honda', 'Bross', 2018), $moto('Honda', 'NXR', 2018)]);
+        $this->assertSame('Honda Bross, NXR desde 2018', $label($many)['detail']);
+
+        // Un accesorio sin moto conserva su categoría
+        $this->assertSame('Categoría', $label($this->product(['code' => 'A1']))['detail_title']);
+
+        $items = [['product_id' => $r1->id, 'qty' => 1]];
+        $manager = $this->user('manager');
+        $this->actingAs($manager)->postJson(route('labels.pdf'), ['items' => $items] + $this->thermal())->assertOk();
+        $this->actingAs($manager)->postJson(route('labels.pdf'), $this->payload($items, ['show_category' => true]))->assertOk();
+        $this->actingAs($manager)->get(route('labels.index'))->assertOk()->assertSee('Marca y modelo de la moto');
+
+        config(['casamarket.parts_catalog' => false]);
+        $this->assertSame('Categoría', $label($r1)['detail_title']);
+    }
+
     public function test_thermal_ticket_height_grows_with_the_fields_that_are_printed(): void
     {
         // Todo activo: márgenes 5 + barras 14 + tienda 4,4 + fecha 3,6 + nombre 11,5 + categoría 5,5 + código 4 + precio 7,2

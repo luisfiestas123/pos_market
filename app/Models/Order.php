@@ -18,13 +18,13 @@ class Order extends Model
 
     protected $fillable = [
         'branch_id', 'user_id', 'customer_id', 'status', 'total', 'owed_total', 'paid_amount',
-        'promised_date', 'payment_due_date', 'notes', 'is_urgent', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
+        'promised_date', 'payment_due_date', 'notes', 'is_urgent', 'bike', 'bike_plate', 'bike_notes', 'bike_arrived_on', 'ship_to', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
     ];
 
     protected $casts = [
         'is_urgent' => 'boolean',
         'total' => 'decimal:2', 'owed_total' => 'decimal:2', 'paid_amount' => 'decimal:2',
-        'promised_date' => 'date', 'payment_due_date' => 'date',
+        'bike_arrived_on' => 'date', 'promised_date' => 'date', 'payment_due_date' => 'date',
         'confirmed_at' => 'datetime', 'delivered_at' => 'datetime', 'cancelled_at' => 'datetime',
     ];
 
@@ -82,6 +82,12 @@ class Order extends Model
         return in_array($this->status, self::ACTIVE, true);
     }
 
+    /** La moto del cliente está en el taller ahora mismo. */
+    public function hasBikeHere(): bool
+    {
+        return $this->isActive() && $this->bike !== null && $this->bike_arrived_on !== null;
+    }
+
     public function isLate(): bool
     {
         return $this->isActive() && $this->promised_date !== null && $this->promised_date->lt(today());
@@ -115,7 +121,7 @@ class Order extends Model
     {
         $money = fn ($v) => 'S/ '.number_format((float) $v, 2);
         $name = trim(explode(' ', trim($this->customer->name))[0]);
-        $lines = $this->items->map(fn (OrderItem $i) => '- '.($i->quantity + 0)." x {$i->description}: ".$money(round($i->quantity * $i->unit_price, 2)))->implode("\n");
+        $lines = $this->items->map(fn (OrderItem $i) => '- '.($i->quantity + 0)." x {$i->fullDescription()}: ".$money(round($i->quantity * $i->unit_price, 2)))->implode("\n");
         $due = $this->payment_due_date ? ' Fecha límite: '.$this->payment_due_date->format('d/m/Y').'.' : '';
         $promised = $this->promised_date ? "\nEntrega: ".$this->promised_date->format('d/m/Y') : '';
 

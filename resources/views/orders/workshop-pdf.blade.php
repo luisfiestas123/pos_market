@@ -37,11 +37,14 @@
                         <td><b style="font-size:13px;">{{ $i['name'] }}</b>
                             @if ($i['motorcycles'])<div class="small">Moto: {{ $i['motorcycles'] }}</div>@endif
                             @if ($i['color'])<div class="small">Color: {{ $i['color'] }}</div>@endif
-                            @if ($i['notes'])<div style="margin-top:3px;"><b>Detalle:</b> {{ $i['notes'] }}</div>@endif</td>
-                        <td class="r" style="width:24%;">{{ $i['make'] > 0 ? 'Hacer '.$num($i['make']) : 'Ya hay en almacén' }}@if ($i['ready'] > 0 && $i['make'] > 0)<div class="small">{{ $num($i['ready']) }} en almacén</div>@endif</td>
+                            @if ($i['notes'])<div style="margin-top:3px;"><b>Detalle:</b> {{ $i['notes'] }}</div>@endif
+                            @foreach ($i['works'] as $x)<table style="margin-top:4px;"><tr><td style="width:16px; padding:0; border:0;"><div class="box" style="width:10px; height:10px;"></div></td><td style="padding:0; border:0;"><b>{{ $x['name'] }}</b>{{ $x['detail'] ? ': '.$x['detail'] : '' }}</td></tr></table>@endforeach</td>
+                        <td class="r" style="width:24%;">{{ $i['service'] ? 'Solo trabajo' : ($i['make'] > 0 ? 'Hacer '.$num($i['make']) : ($i['works'] ? 'Hay en almacén, falta el trabajo' : 'Ya hay en almacén')) }}@if (! $i['service'] && $i['ready'] > 0 && $i['make'] > 0)<div class="small">{{ $num($i['ready']) }} en almacén</div>@endif</td>
                     </tr>
                 @endforeach
             </table>
+            @if ($o['bike'])<div class="notes"><b>Moto del cliente:</b> {{ $o['bike'] }}{{ $o['bike_plate'] ? ' · Placa '.$o['bike_plate'] : '' }} · <b>{{ $o['bike_arrived_on'] ? 'EN EL TALLER desde el '.$o['bike_arrived_on']->format('d/m/Y') : 'AÚN NO LLEGA' }}</b>@if ($o['bike_notes'])<br>Cómo llegó: {!! nl2br(e($o['bike_notes'])) !!}@endif</div>@endif
+            @if ($o['ship_to'])<div class="notes"><b>Enviar a:</b> {{ $o['ship_to'] }}</div>@endif
             @if ($o['notes'])<div class="notes"><b>Indicaciones:</b> {!! nl2br(e($o['notes'])) !!}</div>@endif
         </div>
     @endforeach

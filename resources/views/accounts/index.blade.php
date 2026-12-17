@@ -35,6 +35,11 @@
             @if ($r['sold'] > 0)
                 <p class="mt-1 text-sm text-gray-600">Ganancia aproximada antes de otros gastos: <b>{{ $money($r['margin']) }}</b>@if ($r['without_cost'] > 0). Está inflada: {{ $r['without_cost'] }} {{ $r['without_cost'] === 1 ? 'producto no tiene' : 'productos no tienen' }} costo registrado.@else.@endif</p>
             @endif
+            @if ($r['works'])
+                <p class="mt-3 text-sm font-semibold">Trabajos extra</p>
+                @foreach ($r['works'] as $x)<p class="flex justify-between gap-3 border-t py-2 text-sm"><span>{{ $x['name'] }} ({{ $x['qty'] + 0 }})</span><b class="flex-none">{{ $money($x['total']) }}</b></p>@endforeach
+                <p class="text-xs text-gray-600">La ganancia no descuenta lo que gastaste en pintura, vinilos o envío: anótalo como gasto en Caja.</p>
+            @endif
             @if ($r['top']->isNotEmpty())
                 <p class="mt-3 text-sm font-semibold">Lo que más salió</p>
                 @foreach ($r['top'] as $t)<p class="flex justify-between gap-3 border-t py-2 text-sm"><span class="min-w-0">{{ $t->description }}</span><b class="flex-none">{{ $t->qty + 0 }}</b></p>@endforeach

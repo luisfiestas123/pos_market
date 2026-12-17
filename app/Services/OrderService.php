@@ -41,7 +41,7 @@ class OrderService
                 'total' => $total, 'owed_total' => $confirm ? $total : 0,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
                 'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
-            ]);
+            ] + $this->bikeData($data));
             $order->items()->createMany($items);
 
             if ($session) {
@@ -59,7 +59,7 @@ class OrderService
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->join('products as p', 'p.id', '=', 'oi.product_id')
             ->leftJoin('product_stocks as s', fn ($j) => $j->on('s.product_id', '=', 'p.id')->where('s.branch_id', $branchId))
-            ->where('o.branch_id', $branchId)->whereIn('o.status', Order::ACTIVE)
+            ->where('o.branch_id', $branchId)->whereIn('o.status', Order::ACTIVE)->where('p.track_stock', true)
             ->groupBy('p.id', 'p.name', 'p.code', 's.quantity')
             ->havingRaw('SUM(oi.quantity - oi.delivered_quantity) > 0')
             ->selectRaw('p.id, p.name, p.code, COALESCE(s.quantity, 0) as stock, SUM(oi.quantity - oi.delivered_quantity) as pending, MIN(o.promised_date) as first_date, COUNT(DISTINCT o.id) as orders_count')
@@ -105,12 +105,15 @@ class OrderService
                     return [
                         'name' => $i->description, 'pending' => $pending, 'ready' => $ready, 'make' => round($pending - $ready, 3),
                         'color' => $i->product?->color, 'motorcycles' => $i->product?->fitmentLabel() ?: null, 'notes' => self::withoutAmounts($i->notes),
+                        'service' => (bool) $i->product?->isService(),
+                        'works' => array_map(fn ($x) => ['name' => $x['name'], 'detail' => self::withoutAmounts($x['detail'] ?? null)], $i->extras ?? []), // sin precio
                     ];
                 })->values()->all();
 
                 return [
                     'id' => $o->id, 'number' => $o->number, 'customer' => $o->customer->name, 'status' => $o->status_label, 'date' => $o->promised_date,
                     'urgent' => $o->is_urgent, 'late' => $o->isLate(), 'notes' => self::withoutAmounts($o->notes), 'items' => $items,
+                    'bike' => $o->bike, 'bike_plate' => $o->bike_plate, 'bike_notes' => self::withoutAmounts($o->bike_notes), 'bike_arrived_on' => $o->bike_arrived_on, 'ship_to' => $o->ship_to,
                 ];
             })->filter(fn ($o) => $o['items'] !== [])->values();
     }
@@ -167,7 +170,7 @@ class OrderService
                 'customer_id' => $customer->id, 'total' => $total, 'owed_total' => $order->status === 'quote' ? 0 : $total,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
                 'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
-            ]);
+            ] + $this->bikeData($data, $order));
 
             return $order;
         });
@@ -339,6 +342,19 @@ class OrderService
         $order->update(['paid_amount' => round((float) OrderPayment::valid()->where('order_id', $order->id)->sum('amount'), 2)]);
     }
 
+    private function bikeData(array $data, ?Order $order = null): array
+    {
+        $bike = filled($data['bike'] ?? null) ? trim($data['bike']) : null;
+
+        return [
+            'bike' => $bike, 'bike_plate' => $bike && filled($data['bike_plate'] ?? null) ? mb_strtoupper(trim($data['bike_plate'])) : null,
+            'bike_notes' => $bike ? ($data['bike_notes'] ?? null) : null,
+            // Se conserva la fecha en que llegó aunque el pedido se cambie después
+            'bike_arrived_on' => $bike && ! empty($data['bike_here']) ? ($order?->bike_arrived_on ?? today()) : null,
+            'ship_to' => $data['ship_to'] ?? null,
+        ];
+    }
+
     private function resolveCustomer(array $data): Customer
     {
         if (! empty($data['customer_id'])) {
@@ -372,11 +388,20 @@ class OrderService
                 }
                 [$list, $price, $type] = [$price, $special, 'special'];
             }
-            if ($price <= 0) {
+            if ($price <= 0 && ! $product->isService()) {
                 throw new SaleException("{$product->name} no tiene precio de venta.");
             }
 
-            return ['product_id' => $product->id, 'description' => $product->name, 'quantity' => $qty, 'unit_price' => $price, 'price_type' => $type, 'list_price' => $list, 'notes' => filled($row['notes'] ?? null) ? trim($row['notes']) : null];
+            // Los trabajos (pintado, stickers…) se suman al precio de la pieza: así total, entregas, saldo y venta cuadran solos
+            $extras = array_map(fn ($x) => [
+                'name' => trim($x['name']), 'detail' => filled($x['detail'] ?? null) ? trim($x['detail']) : null, 'price' => round((float) ($x['price'] ?? 0), 2),
+            ], array_values($row['extras'] ?? []));
+            $price = round($price + array_sum(array_column($extras, 'price')), 2);
+            if ($price <= 0) {
+                throw new SaleException('Escribe el precio del servicio.');
+            }
+
+            return ['product_id' => $product->id, 'description' => $product->name, 'quantity' => $qty, 'unit_price' => $price, 'price_type' => $type, 'list_price' => $list, 'notes' => filled($row['notes'] ?? null) ? trim($row['notes']) : null, 'extras' => $extras ?: null];
         }, array_values($rows));
     }
 

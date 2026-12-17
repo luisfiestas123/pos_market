@@ -29,6 +29,7 @@ class HomeController extends Controller
             'active' => $orders()->whereIn('status', Order::ACTIVE)->count(),
             'owed' => (float) $orders()->receivable()->selectRaw('COALESCE(SUM(owed_total - paid_amount), 0) as t')->value('t'),
             'overdue' => $orders()->receivable()->whereDate('payment_due_date', '<', today())->count(),
+            'bikes' => $orders()->whereIn('status', Order::ACTIVE)->whereNotNull('bike')->whereNotNull('bike_arrived_on')->count(),
             'low' => $manager ? DB::table('products as p')
                 ->leftJoin('product_stocks as s', fn ($j) => $j->on('s.product_id', '=', 'p.id')->where('s.branch_id', $user->branch_id))
                 ->whereNull('p.deleted_at')->where('p.is_active', true)->where('p.track_stock', true)->where('p.min_stock', '>', 0)

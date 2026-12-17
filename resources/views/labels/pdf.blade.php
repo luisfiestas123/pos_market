@@ -29,7 +29,7 @@
                                             <div style="height: {{ $cfg['h_name'] }}mm; overflow: hidden; font-size: {{ $cfg['fs_name'] }}pt; line-height: 1.1; font-weight: bold;">{{ $label['name'] }}</div>
                                         @endif
                                         @if ($cfg['show_category'])
-                                            <div style="height: {{ $cfg['h_cat'] }}mm; overflow: hidden; font-size: {{ $cfg['fs_small'] }}pt; line-height: 1.1;">{{ $label['category'] !== '' ? $label['category'] : '—' }}</div>
+                                            <div style="height: {{ $cfg['h_cat'] }}mm; overflow: hidden; font-size: {{ $cfg['fs_small'] }}pt; line-height: 1.1;">{{ $label['detail'] !== '' ? $label['detail'] : '—' }}</div>
                                         @endif
                                         <div style="height: {{ $cfg['h_bar'] }}mm;">
                                             <img src="data:image/svg+xml;base64,{{ $label['svg'] }}" style="width: {{ $cfg['bar_w'] }}mm; height: {{ $cfg['bar_h'] }}mm;">

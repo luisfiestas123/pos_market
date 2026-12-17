@@ -38,6 +38,17 @@ class AccountsReport
         $otherIncome = round((float) $movements->where('type', 'income')->sum('amount'), 2);
         $sold = round((float) (clone $sales)->sum('total'), 2);
 
+        // Pintado, stickers, instalación… de lo ya entregado
+        $works = [];
+        foreach ((clone $items)->whereNotNull('i.extras')->select('i.extras', 'i.quantity')->get() as $row) {
+            foreach (json_decode($row->extras, true) ?: [] as $x) {
+                $key = mb_strtolower($x['name']);
+                $works[$key] ??= ['name' => $x['name'], 'qty' => 0.0, 'total' => 0.0];
+                $works[$key]['qty'] += (float) $row->quantity;
+                $works[$key]['total'] = round($works[$key]['total'] + (float) $row->quantity * (float) $x['price'], 2);
+            }
+        }
+
         $days = [];
         for ($d = $from->copy(); $d->lte($to); $d->addDay()) {
             $key = $d->toDateString();
@@ -58,8 +69,9 @@ class AccountsReport
             'sold' => $sold,
             'sold_count' => (clone $sales)->count(),
             'margin' => round($sold - (float) (clone $items)->selectRaw('COALESCE(SUM(i.quantity * COALESCE(NULLIF(i.unit_cost, 0), p.cost_price, 0)), 0) as c')->value('c'), 2),
-            'without_cost' => (clone $items)->whereRaw('COALESCE(NULLIF(i.unit_cost, 0), p.cost_price, 0) <= 0')->distinct()->count('i.product_id'),
-            'top' => (clone $items)->selectRaw('i.description, SUM(i.quantity) as qty, SUM(i.total) as total')->groupBy('i.description')->orderByDesc('qty')->limit(5)->get(),
+            'without_cost' => (clone $items)->whereRaw('COALESCE(NULLIF(i.unit_cost, 0), p.cost_price, 0) <= 0')->whereRaw("COALESCE(p.code, '') <> ?", [\App\Models\Product::SERVICE_CODE])->distinct()->count('i.product_id'),
+            'works' => collect($works)->sortByDesc('total')->values()->all(),
+            'top' => (clone $items)->selectRaw('COALESCE(MAX(p.name), MAX(i.description)) as description, SUM(i.quantity) as qty, SUM(i.total) as total')->groupBy('i.product_id')->orderByDesc('qty')->limit(5)->get(),
             'days' => $days,
             'closings' => CashSession::with('user')->where('branch_id', $branchId)->whereBetween('closed_at', $times)->orderByDesc('closed_at')->limit(60)->get(),
         ];

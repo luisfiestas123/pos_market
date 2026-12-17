@@ -59,6 +59,7 @@
                     <button type="button" @click="addMoto()" class="rounded-lg bg-ink px-5 py-3 text-white">Agregar</button>
                     <datalist id="moto-brands"><template x-for="b in brands()" :key="b"><option :value="b"></option></template></datalist>
                 </div>
+                <p x-show="motoError" x-cloak class="mt-2 text-sm text-red-700" x-text="motoError"></p>
                 <template x-for="(m, i) in selected" :key="m.brand + '|' + m.model">
                     <div class="mt-3 border-t pt-3">
                         <input type="hidden" :name="`fitments[${i}][brand]`" :value="m.brand"><input type="hidden" :name="`fitments[${i}][model]`" :value="m.model">
@@ -216,9 +217,16 @@
                     if ([from, to].some(y => y && (y < 1950 || y > 2100 || !Number.isInteger(y)))) return 'Escribe el año con 4 números. Ej.: 2018.';
                     return from && to && to < from ? 'El año «Hasta» no puede ser menor que «Desde».' : '';
                 },
+                motoError: '',
                 addMoto() {
                     const m = { brand: this.extraBrand.trim(), model: this.extra.trim() };
+                    this.motoError = '';
                     if (!m.model) return;
+                    if (!m.brand) { // si el modelo ya existe, se usa con su marca
+                        const known = this.motos.find(x => x.brand && x.model.toLowerCase() === m.model.toLowerCase());
+                        if (!known) { this.motoError = `Escribe también la marca de la ${m.model}. Ej.: Yamaha.`; return; }
+                        m.brand = known.brand; m.model = known.model;
+                    }
                     const found = this.motos.find(x => this.same(x, m));
                     if (!found) this.motos.unshift(m);
                     if (!this.picked(m)) this.toggleMoto(found || m);

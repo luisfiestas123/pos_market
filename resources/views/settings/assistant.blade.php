@@ -25,6 +25,7 @@
                         <option value="openai_compatible">Compatible con OpenAI (/chat/completions)</option>
                         <option value="anthropic">Anthropic (/messages)</option>
                     </select>
+                    <span x-show="driver === 'anthropic' && preset !== 'anthropic'" x-cloak class="mt-1 block text-sm text-amber-800">Para este proveedor elige «Compatible con OpenAI».</span>
                 </label>
                 <label>URL base de la API
                     <input name="base_url" x-model="baseUrl" placeholder="https://…/v1" class="mt-1 w-full rounded border-gray-300" required>

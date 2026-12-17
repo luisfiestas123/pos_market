@@ -24,6 +24,9 @@ return [
     // Cotizaciones, pedidos con adelanto y cuentas por cobrar. Si no se indica, se activa junto con la producción
     'orders_enabled' => env('ORDERS_ENABLED', env('PRODUCTION_ENABLED', false)),
 
+    // Trabajos que se agregan a una pieza del pedido. Los que se escriban a mano también quedan como botón
+    'order_extras' => array_filter(array_map('trim', explode(',', (string) env('ORDER_EXTRAS', 'Pintado,Stickers,Instalación,Envío')))),
+
     // Condición que se imprime en cotizaciones y pedidos
     'order_terms' => env('ORDER_TERMS', 'Al confirmar el pedido, el cliente acepta que el adelanto no se devuelve si lo cancela.'),
 

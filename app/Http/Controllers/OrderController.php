@@ -113,7 +113,7 @@ class OrderController extends Controller
                 'Sin fecha de entrega' => $list->filter(fn ($o) => ! $o['urgent'] && ! $o['date'])->values()->all(),
             ]),
             // Cuántas piezas de cada una, sumando todos los pedidos de la hoja
-            'summary' => $list->flatMap(fn ($o) => $o['items'])->groupBy('name')
+            'summary' => $list->flatMap(fn ($o) => $o['items'])->reject(fn ($i) => $i['service'])->groupBy('name')
                 ->map(fn ($g, $name) => ['name' => $name, 'make' => $g->sum('make'), 'ready' => $g->sum('ready')])->sortByDesc('make')->values()->all(),
         ];
     }
@@ -125,6 +125,34 @@ class OrderController extends Controller
         $order->update(['is_urgent' => ! $order->is_urgent]);
 
         return back()->with('status', $order->is_urgent ? 'Marcado como urgente: sale primero en la hoja del taller.' : 'Ya no es urgente.');
+    }
+
+    public function bikeArrived(Request $request, Order $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->isActive() && $order->bike !== null, 404);
+        $order->update(['bike_arrived_on' => $order->bike_arrived_on ?? today()]);
+
+        return back()->with('status', 'Anotado: la moto ya está en el taller.');
+    }
+
+    /** Trabajos para los botones y el último precio cobrado por cada uno según el tipo de pieza. */
+    private function works(Request $request): array
+    {
+        $names = collect(config('casamarket.order_extras'));
+        $prices = [];
+        $used = \App\Models\OrderItem::query()->whereNotNull('extras')->whereHas('order', fn ($q) => $q->where('branch_id', $request->user()->branch_id))
+            ->with('product')->latest('id')->limit(300)->get();
+        foreach ($used as $item) {
+            foreach ($item->extras as $x) {
+                $names->push($x['name']);
+                if ((float) $x['price'] > 0) {
+                    $prices[mb_strtolower($x['name']).'|'.($item->product?->category_id ?? 0)] ??= (float) $x['price'];
+                }
+            }
+        }
+
+        return ['names' => $names->unique(fn ($n) => mb_strtolower($n))->take(12)->values()->all(), 'prices' => $prices];
     }
 
     public function create(Request $request): View
@@ -326,8 +354,8 @@ class OrderController extends Controller
         $old = $request->session()->hasOldInput();
         $source = $old
             ? collect((array) $request->old('items'))->filter(fn ($i) => is_array($i) && ! empty($i['product_id']))
-                ->map(fn ($i) => ['product_id' => (int) $i['product_id'], 'qty' => $i['quantity'] ?? 1, 'price' => $i['unit_price'] ?? null, 'note' => is_string($i['notes'] ?? null) ? $i['notes'] : ''])
-            : $order->items->map(fn ($i) => ['product_id' => $i->product_id, 'qty' => $i->quantity + 0, 'price' => (float) $i->unit_price, 'note' => (string) $i->notes]);
+                ->map(fn ($i) => ['product_id' => (int) $i['product_id'], 'qty' => $i['quantity'] ?? 1, 'price' => $i['unit_price'] ?? null, 'note' => is_string($i['notes'] ?? null) ? $i['notes'] : '', 'extras' => is_array($i['extras'] ?? null) ? $i['extras'] : []])
+            : $order->items->map(fn ($i) => ['product_id' => $i->product_id, 'qty' => $i->quantity + 0, 'price' => $i->basePrice(), 'note' => (string) $i->notes, 'extras' => $i->extras ?? []]);
 
         $products = Product::with(['stocks' => fn ($q) => $q->where('branch_id', $request->user()->branch_id)])
             ->whereIn('id', $source->pluck('product_id'))->get()->keyBy('id');
@@ -335,12 +363,16 @@ class OrderController extends Controller
         $customerId = $old ? $request->old('customer_id') : $order->customer_id;
         $customer = $customerId ? Customer::find($customerId) : null;
 
-        $rows = $source->filter(fn ($i) => isset($products[$i['product_id']]))->map(function ($i) use ($products, $customer) {
+        $rows = $source->filter(fn ($i) => isset($products[$i['product_id']]))->values()->map(function ($i, $index) use ($products, $customer) {
             $p = $products[$i['product_id']];
             $auto = round((float) ($customer?->is_wholesale && $p->hasWholesalePrice() ? $p->wholesale_price : $p->sale_price), 2);
             $price = $i['price'] !== null ? round((float) $i['price'], 2) : null;
 
             return [
+                'uid' => $index, 'service' => $p->isService(), 'category' => (int) $p->category_id,
+                'extras' => collect($i['extras'])->filter(fn ($x) => is_array($x))->values()->map(fn ($x, $n) => [
+                    'uid' => $n, 'custom' => false, 'name' => (string) ($x['name'] ?? ''), 'detail' => (string) ($x['detail'] ?? ''), 'price' => (string) ($x['price'] ?? ''),
+                ])->all(),
                 'id' => $p->id, 'track' => (bool) $p->track_stock, 'name' => $p->name, 'note' => $i['note'], 'qty' => $i['qty'], 'normal' => round((float) $p->sale_price, 2),
                 'wholesale' => $p->hasWholesalePrice() ? round((float) $p->wholesale_price, 2) : null,
                 'special' => $price !== null && abs($price - $auto) >= 0.005 ? $price : null, // respeta el precio ya acordado
@@ -353,6 +385,11 @@ class OrderController extends Controller
             'token' => (string) Str::uuid(),
             'percents' => $this->percents($request),
             'rows' => $rows,
+            'works' => $this->works($request),
+            'serviceId' => Product::service()->id,
+            'bike' => $old
+                ? ['on' => filled($request->old('bike')) || filled($request->old('bike_notes')) || filled($request->old('bike_plate')), 'name' => (string) $request->old('bike'), 'plate' => (string) $request->old('bike_plate'), 'notes' => (string) $request->old('bike_notes'), 'here' => (bool) $request->old('bike_here')]
+                : ['on' => filled($order->bike), 'name' => (string) $order->bike, 'plate' => (string) $order->bike_plate, 'notes' => (string) $order->bike_notes, 'here' => $order->bike_arrived_on !== null],
             'customer' => $customer?->only(['id', 'name', 'phone', 'is_wholesale']),
             'canPrice' => $request->user()->role->value !== 'cashier',
         ]);

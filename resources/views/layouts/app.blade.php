@@ -38,7 +38,42 @@
             </div>
         </div>
 
+        <div id="session-ended" hidden class="fixed inset-x-0 top-0 z-50 bg-red-700 px-4 py-3 text-center text-white" role="alert">
+            Tu sesión terminó. <a href="{{ route('login') }}" target="_blank" class="font-semibold underline">Ingresa de nuevo aquí</a> y regresa a esta pestaña: lo que escribiste sigue en pantalla.
+        </div>
+
         <script>
+            // La sesión no vence mientras alguien usa la pantalla. Tras 12 horas sin tocarla, o con la pantalla apagada, sí vence.
+            (function () {
+                const meta = document.querySelector('meta[name="csrf-token"]'), banner = document.getElementById('session-ended'), send = window.fetch.bind(window);
+                let used = Date.now(), last = Date.now();
+
+                // Los envíos usan siempre el código vigente, aunque la página se haya abierto hace horas
+                window.fetch = (url, o) => send(url, o && o.headers && o.headers['X-CSRF-TOKEN'] ? { ...o, headers: { ...o.headers, 'X-CSRF-TOKEN': meta.content } } : o);
+
+                async function keep() {
+                    if (document.hidden || Date.now() - used > 12 * 3600 * 1000) return;
+                    last = Date.now();
+                    try {
+                        const r = await send(@js(route('session.keep', [], false)), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+                        if (r.status === 401) { banner.hidden = false; return; }
+                        if (!r.ok) return;
+                        const { token } = await r.json();
+                        banner.hidden = true;
+                        if (token && token !== meta.content) {
+                            meta.content = token;
+                            document.querySelectorAll('input[name="_token"]').forEach(i => { i.value = token; });
+                        }
+                    } catch (e) {} // sin conexión: se intenta de nuevo después
+                }
+                ['click', 'keydown', 'touchstart'].forEach(n => document.addEventListener(n, () => { used = Date.now(); }, { passive: true }));
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden && (!banner.hidden || Date.now() - last > 60000)) { used = Date.now(); keep(); }
+                });
+                window.addEventListener('pageshow', e => { if (e.persisted) keep(); });
+                setInterval(keep, 10 * 60 * 1000);
+            })();
+
             // Estado del menú lateral. En el POS parte contraído y en las demás pantallas abierto;
             // si el usuario lo cambia, se recuerda por separado para el POS y para el resto.
             function shell(isPos) {

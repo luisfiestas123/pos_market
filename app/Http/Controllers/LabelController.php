@@ -106,7 +106,7 @@ class LabelController extends Controller
         }
 
         $preview = (bool) ($data['preview'] ?? false);
-        $products = Product::query()->with('category')->whereIn('id', Arr::pluck($data['items'], 'product_id'))->get()->keyBy('id');
+        $products = Product::query()->with('category', 'fitments')->whereIn('id', Arr::pluck($data['items'], 'product_id'))->get()->keyBy('id');
 
         $items = [];
         foreach ($data['items'] as $row) {
@@ -148,7 +148,7 @@ class LabelController extends Controller
         ]);
 
         $preview = (bool) ($data['preview'] ?? false);
-        $products = Product::query()->with('category')->whereIn('id', Arr::pluck($data['items'], 'product_id'))->get()->keyBy('id');
+        $products = Product::query()->with('category', 'fitments')->whereIn('id', Arr::pluck($data['items'], 'product_id'))->get()->keyBy('id');
 
         $items = [];
         foreach ($data['items'] as $row) {
