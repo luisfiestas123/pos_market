@@ -194,9 +194,27 @@ PROMPT;
                 }
             })->orderBy('name')->limit(6)->get();
         }
+        // Al dictar, «Heidy» puede llegar como «Heidi»: se ofrecen los parecidos, sin elegir ninguno
+        $similar = $found->isEmpty() && $name !== null ? $this->similarCustomers($base()->orderByDesc('id')->limit(3000)->get(), $name) : collect();
         $card = fn (Customer $c) => $c->only(['id', 'name', 'doc_number', 'phone', 'is_wholesale']);
 
-        return ['name' => $name ?? '', 'phone' => $phone, 'match' => $found->count() === 1 ? $card($found->first()) : null, 'options' => $found->count() > 1 ? $found->map($card)->values()->all() : []];
+        return ['name' => $name ?? '', 'phone' => $phone, 'match' => $found->count() === 1 ? $card($found->first()) : null, 'options' => ($found->count() > 1 ? $found : $similar)->map($card)->values()->all()];
+    }
+
+    private function similarCustomers(Collection $customers, string $name): Collection
+    {
+        $words = fn (string $text) => array_values(array_filter(explode(' ', preg_replace('/[^a-z0-9 ]/', '', mb_strtolower(\Illuminate\Support\Str::ascii($text)))), fn ($w) => strlen($w) >= 3));
+        $said = $words($name);
+        if (! $said) {
+            return collect();
+        }
+
+        // Cada palabra dicha debe parecerse a alguna del nombre registrado (una letra, o dos si es larga)
+        return $customers->filter(function (Customer $c) use ($said, $words) {
+            $registered = $words($c->name);
+
+            return collect($said)->every(fn ($w) => collect($registered)->contains(fn ($r) => levenshtein($w, $r) <= (strlen($w) >= 7 ? 2 : 1)));
+        })->take(6)->values();
     }
 
     /**

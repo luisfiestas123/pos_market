@@ -117,6 +117,17 @@ class OrderDraftTest extends TestCase
         $this->assertSame('Juan Rojas', $this->draft(['customer_name' => 'Juan', 'customer_phone' => '911222333'])->json('customer.match.name'));
     }
 
+    public function test_a_name_heard_almost_right_offers_the_registered_customer(): void
+    {
+        Customer::create(['doc_type' => '0', 'name' => 'Heidy Ramos']);
+        Customer::create(['doc_type' => '0', 'name' => 'Pedro Díaz']);
+
+        $r = $this->draft(['customer_name' => 'Heidi'])->assertOk()->json('customer');
+        $this->assertNull($r['match']);
+        $this->assertSame(['Heidy Ramos'], array_column($r['options'], 'name'));
+        $this->assertSame([], $this->draft(['customer_name' => 'Carlos'])->json('customer.options'));
+    }
+
     public function test_broken_or_empty_answers_do_not_break_the_form(): void
     {
         $this->draft([])->assertStatus(422);

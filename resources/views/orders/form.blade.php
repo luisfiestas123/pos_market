@@ -63,18 +63,24 @@
                 </div>
                 <div x-show="!customer" class="space-y-2">
                     <div class="relative" x-show="!isNew">
-                        <input x-model="custQ" @input.debounce.300ms="searchCustomer()" @keydown.enter.prevent placeholder="Buscar por nombre o documento" autocomplete="off" class="w-full rounded-lg border-gray-300 py-3">
+                        <input x-model="custQ" @input.debounce.300ms="searchCustomer(custQ)" @keydown.enter.prevent placeholder="Buscar por nombre o documento" autocomplete="off" class="w-full rounded-lg border-gray-300 py-3">
                         <ul x-show="custResults.length" x-cloak class="absolute z-20 mt-1 w-full rounded-lg border bg-white shadow-lg">
                             <template x-for="c in custResults" :key="c.id">
-                                <li><button type="button" @click="customer = c; custResults = []; custQ = ''; reprice()" class="w-full px-3 py-3 text-left" x-text="c.name + (c.doc_number ? ' · ' + c.doc_number : '')"></button></li>
+                                <li><button type="button" @click="pickCustomer(c)" class="w-full px-3 py-3 text-left" x-text="c.name + (c.doc_number ? ' · ' + c.doc_number : '')"></button></li>
                             </template>
                         </ul>
+                        <button type="button" x-show="custNone" x-cloak @click="newName = custQ.trim(); isNew = true; custNone = false" class="mt-2 w-full rounded-lg border border-dashed border-gray-500 px-3 py-3 text-left" x-text="`No encontré «${custQ.trim()}». Crear como cliente nuevo`"></button>
                     </div>
                     <div x-show="isNew" x-cloak class="grid gap-2 sm:grid-cols-2">
-                        <input name="new_customer_name" x-model="newName" :disabled="!isNew || !!customer" maxlength="255" placeholder="Nombre" aria-label="Nombre del cliente" class="rounded-lg border-gray-300 py-3">
+                        <input name="new_customer_name" x-model="newName" @input.debounce.300ms="searchCustomer(newName)" autocomplete="off" :disabled="!isNew || !!customer" maxlength="255" placeholder="Nombre" aria-label="Nombre del cliente" class="rounded-lg border-gray-300 py-3">
                         <input name="new_customer_phone" x-model="newPhone" :disabled="!isNew || !!customer" type="tel" inputmode="tel" maxlength="20" placeholder="Celular (WhatsApp)" aria-label="Celular" class="rounded-lg border-gray-300 py-3">
                     </div>
-                    <button type="button" @click="isNew = !isNew" class="text-sm font-medium text-indigo-600" x-text="isNew ? 'Buscar un cliente existente' : '+ Cliente nuevo'"></button>
+                    {{-- También al crear uno nuevo se avisa si ya existe, para no duplicarlo --}}
+                    <div x-show="isNew && custResults.length" x-cloak class="rounded-lg border border-amber-500 bg-amber-50 p-3">
+                        <p class="mb-2 text-sm font-semibold">Ya tienes registrado. ¿Es alguno de estos?</p>
+                        <div class="flex flex-wrap gap-2"><template x-for="c in custResults" :key="c.id"><button type="button" @click="pickCustomer(c)" class="rounded-lg border border-gray-400 bg-white px-4 py-3 text-left" x-text="c.name + (c.doc_number ? ' · ' + c.doc_number : '')"></button></template></div>
+                    </div>
+                    <button type="button" @click="switchCustomer()" class="text-sm font-medium text-indigo-600" x-text="isNew ? 'Buscar un cliente existente' : '+ Cliente nuevo'"></button>
                 </div>
             </section>
 
@@ -337,13 +343,24 @@
                 },
                 reprice() { this.rows = [...this.rows]; },
 
-                async searchCustomer() {
-                    const term = this.custQ.trim();
+                custTerm: '', custNone: false,
+                pickCustomer(c) { this.customer = c; this.isNew = false; this.custResults = []; this.custOptions = []; this.custQ = ''; this.custNone = false; this.reprice(); },
+                switchCustomer() { // pasa lo escrito de un modo al otro
+                    const text = this.isNew ? this.newName : this.custQ;
+                    this.isNew = !this.isNew;
+                    this.isNew ? this.newName = text : this.custQ = text;
+                    this.searchCustomer(text);
+                },
+                async searchCustomer(text) {
+                    const term = this.custTerm = text.trim();
+                    this.custNone = false;
                     if (term.length < 2) { this.custResults = []; return; }
                     try {
                         const r = await fetch(@js(route('pos.customers')) + '?q=' + encodeURIComponent(term), { headers: { Accept: 'application/json' } });
                         const data = r.ok ? await r.json() : [];
-                        if (term === this.custQ.trim()) this.custResults = data;
+                        if (term !== this.custTerm) return;
+                        this.custResults = data;
+                        this.custNone = r.ok && !data.length;
                     } catch (e) { this.error = 'No se pudo buscar el cliente.'; }
                 },
                 async find(term) {
