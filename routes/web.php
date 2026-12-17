@@ -73,6 +73,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('workshop', 'workshop')->name('workshop');
             Route::get('workshop/pdf', 'workshopPdf')->name('workshop.pdf');
             Route::get('create', 'create')->name('create');
+            Route::post('draft', 'draft')->name('draft')->middleware('throttle:20,1');
             Route::post('/', 'store')->name('store')->middleware('throttle:30,1');
             Route::get('{order}', 'show')->name('show');
             Route::get('{order}/pdf', 'pdf')->name('pdf');

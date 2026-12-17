@@ -9,6 +9,47 @@
             <input type="hidden" name="token" value="{{ $token }}">
             <input type="hidden" name="mode" x-ref="mode" value="{{ $order->exists && $order->status !== 'quote' ? 'confirm' : 'quote' }}">
 
+            @if ($aiEnabled)
+                {{-- Llenado con IA: interpreta el texto y llena el formulario; nunca guarda --}}
+                <section class="rounded-xl border-2 border-ink bg-white p-4 shadow">
+                    <label class="font-semibold" for="ai-text">Cuéntame el pedido</label>
+                    <p class="text-sm text-gray-600">Díctalo, escríbelo o pega el chat de WhatsApp. Yo lleno el formulario y tú lo revisas.</p>
+                    <textarea id="ai-text" x-model="ai.text" rows="3" maxlength="4000" placeholder="Ej.: Heidy quiere el carenado completo de la ZX6R, pintado rojo con negro y con stickers. Para el viernes, es urgente." class="mt-2 w-full rounded-lg border-gray-300 text-base"></textarea>
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" x-show="ai.canDictate" @click="dictate()" :class="ai.listening ? 'border-red-700 bg-red-700 text-white' : 'border-gray-400 bg-white'" class="flex-none rounded-xl border px-5 py-3 font-medium" x-text="ai.listening ? 'Detener' : 'Dictar'"></button>
+                        <button type="button" @click="fill()" :disabled="ai.busy || ai.text.trim().length < 5" class="flex-1 rounded-xl bg-ink py-3 font-semibold text-white disabled:opacity-50" x-text="ai.busy ? 'Leyendo el pedido…' : 'Llenar el pedido'"></button>
+                    </div>
+                    <p class="mt-2 text-xs text-gray-600">Este texto se envía al proveedor de IA. No pongas contraseñas ni números de tarjeta.</p>
+                    <p x-show="ai.error" x-cloak class="mt-2 rounded-lg bg-red-100 px-3 py-2 text-sm text-red-800" role="alert" x-text="ai.error"></p>
+                    <div x-show="ai.done" x-cloak class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                        <b>Listo. Revisa todo antes de confirmar.</b>
+                        <ul class="mt-1 list-disc pl-5"><template x-for="(t, i) in ai.review" :key="i"><li x-text="t"></li></template></ul>
+                    </div>
+                </section>
+            @endif
+
+            {{-- Lo que la IA no pudo decidir sola --}}
+            <section x-show="custOptions.length || pending.length" x-cloak class="space-y-3 rounded-xl border-2 border-amber-500 bg-white p-4 shadow">
+                <div x-show="custOptions.length">
+                    <p class="mb-2 font-semibold" x-text="`¿Cuál ${newName ? '«' + newName + '»' : 'cliente'} es?`"></p>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="c in custOptions" :key="c.id"><button type="button" @click="customer = c; custOptions = []; isNew = false; reprice()" class="rounded-lg border border-gray-400 px-4 py-3 text-left" x-text="c.name + (c.phone || c.doc_number ? ' · ' + (c.phone || c.doc_number) : '')"></button></template>
+                        <button type="button" @click="custOptions = []; isNew = true" class="rounded-lg border border-dashed border-gray-500 px-4 py-3">Es un cliente nuevo</button>
+                    </div>
+                </div>
+                <template x-for="(it, n) in pending" :key="it.uid">
+                    <div class="border-t pt-3 first:border-0 first:pt-0">
+                        <p class="mb-2 font-semibold" x-text="it.options.length ? `¿Cuál es «${it.label}»?` : `No encontré «${it.label}»`"></p>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="p in it.options" :key="p.id"><button type="button" @click="place(p, it)" class="rounded-lg border border-gray-400 px-4 py-3 text-left"><span class="block" x-text="p.name"></span><span class="block text-xs text-gray-600" x-text="'Stock: ' + p.stock + (p.fits ? ' · ' + p.fits : '')"></span></button></template>
+                            <button type="button" @click="target = it; $refs.q.focus()" :class="target === it ? 'bg-ink text-white' : ''" class="rounded-lg border border-dashed border-gray-500 px-4 py-3" x-text="target === it ? 'Búscala abajo…' : 'Buscar otra'"></button>
+                            <button type="button" @click="pending.splice(n, 1); if (target === it) target = null" class="px-3 text-red-700">Quitar</button>
+                        </div>
+                        @if ($canPrice)<p x-show="!it.options.length" class="mt-2 text-sm text-gray-600">Si todavía no existe, <a class="text-indigo-600 underline" target="_blank" href="{{ route('products.model.create') }}">créala en otra pestaña</a> y luego toca «Buscar otra».</p>@endif
+                    </div>
+                </template>
+            </section>
+
             {{-- Cliente --}}
             <section class="rounded-xl bg-white p-4 shadow">
                 <h3 class="mb-2 font-semibold">Cliente</h3>
@@ -84,6 +125,7 @@
                                     </div>
                                 </template>
                                 <div class="flex flex-wrap gap-2">
+                                    <button type="button" x-show="fullService.some(n => !hasWork(r, n))" @click="addFullService(r)" class="rounded-full bg-ink px-4 py-2 text-sm font-medium text-white">Servicio completo</button>
                                     <template x-for="name in works.names" :key="name">
                                         <button type="button" x-show="!hasWork(r, name)" @click="addWork(r, name)" class="rounded-full border border-gray-300 bg-white px-3 py-2 text-sm" x-text="'+ ' + name"></button>
                                     </template>
@@ -98,23 +140,37 @@
                 <p class="mt-3 flex items-baseline justify-between border-t pt-3"><span>Total</span><b class="text-2xl" x-text="'S/ ' + total.toFixed(2)"></b></p>
             </section>
 
-            {{-- Moto del cliente y envío --}}
-            <section class="space-y-3 rounded-xl bg-white p-4 shadow">
-                <label class="flex items-center gap-3 font-semibold"><input type="checkbox" x-model="bike.on" class="h-6 w-6 rounded border-gray-400">El cliente deja su moto en el taller</label>
-                <div x-show="bike.on" x-cloak class="grid gap-3 sm:grid-cols-3">
+            {{-- Entrega y lo que no siempre hace falta --}}
+            <section class="space-y-4 rounded-xl bg-white p-4 shadow">
+                <div>
+                    <label class="font-semibold">Fecha de entrega<input type="date" name="promised_date" x-model="f.date" class="mt-1 w-full rounded-lg border-gray-300 py-3 font-normal"></label>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <template x-for="[days, label] in [[1, 'Mañana'], [3, '3 días'], [7, '1 semana'], [15, '15 días']]" :key="days">
+                            <button type="button" @click="f.date = inDays(days)" :class="f.date === inDays(days) ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-full border px-4 py-2 text-sm" x-text="label"></button>
+                        </template>
+                    </div>
+                </div>
+                <div class="border-t pt-3">
+                    <p class="mb-2 font-semibold">¿Algo más?</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" @click="f.urgent = !f.urgent" :aria-pressed="f.urgent" :class="f.urgent ? 'border-red-700 bg-red-700 text-white' : 'border-red-700 bg-white text-red-700'" class="rounded-full border px-4 py-3 text-sm font-medium">Es urgente</button>
+                        <button type="button" @click="bike.on = !bike.on" :aria-pressed="bike.on" :class="bike.on ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-full border px-4 py-3 text-sm font-medium">Deja su moto</button>
+                        <template x-for="[key, label] in [['ship', 'Envío a provincia'], ['credit', 'Al crédito'], ['notes', 'Indicaciones']]" :key="key">
+                            <button type="button" @click="on[key] = !on[key]" :aria-pressed="on[key]" :class="on[key] ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-full border px-4 py-3 text-sm font-medium" x-text="label"></button>
+                        </template>
+                    </div>
+                    <input type="hidden" name="is_urgent" value="1" :disabled="!f.urgent">
+                </div>
+
+                <div x-show="bike.on" x-cloak class="grid gap-3 rounded-lg bg-gray-50 p-3 sm:grid-cols-3">
                     <label class="text-sm sm:col-span-2">¿Qué moto?<input name="bike" x-model="bike.name" :disabled="!bike.on" maxlength="120" placeholder="Kawasaki ZX6R 2012 verde" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
                     <label class="text-sm">Placa (opcional)<input name="bike_plate" x-model="bike.plate" :disabled="!bike.on" maxlength="20" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base uppercase"></label>
                     <label class="text-sm sm:col-span-3">¿Cómo llega? (rayones, piezas que faltan, accesorios)<textarea name="bike_notes" x-model="bike.notes" :disabled="!bike.on" rows="2" maxlength="500" class="mt-1 w-full rounded-lg border-gray-300 text-base"></textarea></label>
                     <label class="flex items-center gap-3 sm:col-span-3"><input type="checkbox" name="bike_here" value="1" x-model="bike.here" :disabled="!bike.on" class="h-6 w-6 rounded border-gray-400">Ya está en el taller <span class="text-sm text-gray-600">(si viene de provincia, márcalo cuando llegue)</span></label>
                 </div>
-                <label class="block text-sm">Enviar a (solo si va a provincia)<input name="ship_to" value="{{ old('ship_to', $order->ship_to) }}" maxlength="200" placeholder="Ciudad y agencia" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
-            </section>
-
-            <section class="grid gap-4 rounded-xl bg-white p-4 shadow sm:grid-cols-2">
-                <label>Fecha de entrega<input type="date" name="promised_date" value="{{ old('promised_date', $order->promised_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
-                <label>Fecha límite de pago (si es al crédito)<input type="date" name="payment_due_date" value="{{ old('payment_due_date', $order->payment_due_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
-                <label class="flex items-center gap-3 rounded-lg border border-red-700 px-4 py-3 font-semibold text-red-700 sm:col-span-2"><input type="checkbox" name="is_urgent" value="1" @checked(old('is_urgent', $order->is_urgent)) class="h-6 w-6 rounded border-red-700 text-red-700">Es urgente</label>
-                <label class="sm:col-span-2">Indicaciones para el taller <span class="text-sm text-gray-600">(el cliente también las ve en su PDF; no escribas precios)</span><textarea name="notes" rows="2" maxlength="1000" placeholder="Calcomanías, acabado, con o sin base…" class="mt-1 w-full rounded-lg border-gray-300">{{ old('notes', $order->notes) }}</textarea></label>
+                <label x-show="on.ship" x-cloak class="block text-sm">Enviar a<input name="ship_to" x-model="f.ship" :disabled="!on.ship" maxlength="200" placeholder="Ciudad y agencia" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
+                <label x-show="on.credit" x-cloak class="block text-sm">Fecha límite de pago<input type="date" name="payment_due_date" x-model="f.due" :disabled="!on.credit" class="mt-1 w-full rounded-lg border-gray-300 py-3 text-base"></label>
+                <label x-show="on.notes" x-cloak class="block text-sm">Indicaciones para el taller <span class="text-gray-600">(el cliente también las ve en su PDF; no escribas precios)</span><textarea name="notes" x-model="f.notes" :disabled="!on.notes" rows="2" maxlength="1000" placeholder="Acabado, con o sin base…" class="mt-1 w-full rounded-lg border-gray-300 text-base"></textarea></label>
             </section>
 
             @unless ($order->exists)
@@ -137,7 +193,7 @@
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <label class="text-sm">Monto S/<input type="number" inputmode="decimal" step="0.01" min="0" name="advance" x-model="advance" @input="if (!other) percent = ''" class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
-                        <label class="text-sm">Medio<select name="advance_method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected(old('advance_method', 'yape') === $k)>{{ $v }}</option>@endforeach</select></label>
+                        <label class="text-sm">Medio<select name="advance_method" x-model="f.method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" >{{ $v }}</option>@endforeach</select></label>
                     </div>
                     <p class="mt-2 text-sm text-gray-600" x-show="total > 0" x-text="'Saldo: S/ ' + Math.max(0, total - (parseFloat(advance) || 0)).toFixed(2)"></p>
                 </section>
@@ -164,9 +220,18 @@
                 rows: @js($rows), works: @js(['names' => $works['names'], 'prices' => (object) $works['prices']]), serviceId: @js($serviceId), bike: @js($bike), seq: 1000, customer: @js($customer), canPrice: @js($canPrice),
                 isNew: @js(filled(old('new_customer_name'))), newName: @js(old('new_customer_name', '')), newPhone: @js(old('new_customer_phone', '')),
                 custQ: '', custResults: [], q: '', results: [], message: '', error: '', busy: false, advance: @js(old('advance', '')),
+                f: {
+                    date: @js(old('promised_date', $order->promised_date?->toDateString()) ?? ''), due: @js(old('payment_due_date', $order->payment_due_date?->toDateString()) ?? ''),
+                    ship: @js(old('ship_to', $order->ship_to) ?? ''), notes: @js(old('notes', $order->notes) ?? ''), method: @js(old('advance_method') ?? 'yape'),
+                    urgent: @js(session()->hasOldInput() ? (bool) old('is_urgent') : (bool) $order->is_urgent),
+                },
+                on: { ship: false, credit: false, notes: false }, fullService: @js(array_values(config('casamarket.order_full_service'))),
+                ai: { text: '', busy: false, error: '', done: false, review: [], listening: false, canDictate: false }, custOptions: [], pending: [], target: null, voice: null,
                 percents: @js($percents), percent: @js(old('advance_percent', '')), other: false, savePercent: @js((bool) old('save_percent')),
 
                 init() {
+                    this.on = { ship: !!this.f.ship, credit: !!this.f.due, notes: !!this.f.notes };
+                    this.ai.canDictate = !!(window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition));
                     this.other = this.percent !== '' && !this.percents.includes(+this.percent);
                     // Si se agrega un producto o cambia un precio, el adelanto se vuelve a calcular con el mismo porcentaje
                     this.$watch('total', () => this.applyPercent());
@@ -188,6 +253,79 @@
                 addWork(r, name) { // recuerda lo último que se cobró por ese trabajo en ese tipo de pieza
                     r.extras.push({ uid: this.seq++, custom: !name, name, detail: '', price: this.works.prices[name.toLowerCase() + '|' + r.category] ?? '' });
                 },
+                addFullService(r) { this.fullService.filter(n => !this.hasWork(r, n)).forEach(n => this.addWork(r, n)); },
+                inDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); },
+
+                // ---- Llenado con IA ----
+                dictate() {
+                    if (this.ai.listening) { this.voice.stop(); return; }
+                    const Voice = window.SpeechRecognition || window.webkitSpeechRecognition, before = this.ai.text.trim();
+                    this.voice = new Voice();
+                    Object.assign(this.voice, { lang: 'es-PE', continuous: true, interimResults: true });
+                    this.voice.onresult = e => { this.ai.text = ((before ? before + ' ' : '') + [...e.results].map(r => r[0].transcript.trim()).join(' ')).slice(0, 4000); };
+                    this.voice.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') this.ai.error = 'No se pudo usar el micrófono. Usa el micrófono del teclado.'; };
+                    this.voice.onend = () => { this.ai.listening = false; };
+                    this.ai.error = ''; this.ai.listening = true;
+                    try { this.voice.start(); } catch (e) { this.ai.listening = false; }
+                },
+                async fill() {
+                    if (this.ai.busy) return;
+                    if (this.ai.listening) this.voice.stop();
+                    this.ai.busy = true; this.ai.error = ''; this.ai.done = false;
+                    try {
+                        const r = await fetch(@js(route('orders.draft')), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ text: this.ai.text }) });
+                        const d = await r.json().catch(() => ({}));
+                        if (!r.ok) { this.ai.error = r.status === 429 ? 'Demasiados intentos seguidos. Espera un minuto.' : (d.message || 'No se pudo leer el pedido. Llénalo a mano.'); return; }
+                        this.applyDraft(d);
+                        this.ai.text = ''; // así, lo siguiente que dicte se suma y no se repite
+                    } catch (e) { this.ai.error = 'No hay conexión. Puedes llenar el pedido a mano.'; } finally { this.ai.busy = false; }
+                },
+                applyDraft(d) {
+                    const review = [...d.review], c = d.customer;
+                    if (c && !this.customer) {
+                        this.newName = c.name; this.newPhone = c.phone;
+                        if (c.match) { this.customer = c.match; this.isNew = false; review.push(`Cliente: ${c.match.name}. Si es otra persona, toca «Cambiar».`); }
+                        else if (c.options.length) this.custOptions = c.options;
+                        else this.isNew = true;
+                    }
+                    d.pieces.forEach(it => { it.uid = this.seq++; it.product ? this.place(it.product, it) : this.pending.push(it); });
+                    if (d.moto_works.length) { this.addService(); this.putWorks(this.rows[this.rows.length - 1], d.moto_works); }
+                    if (d.bike) this.bike = { on: true, ...d.bike };
+                    if (d.ship_to) { this.f.ship = d.ship_to; this.on.ship = true; }
+                    if (d.promised_date) this.f.date = d.promised_date;
+                    if (d.payment_due_date) { this.f.due = d.payment_due_date; this.on.credit = true; }
+                    if (d.notes) { this.f.notes = [this.f.notes, d.notes].filter(Boolean).join('\n').slice(0, 1000); this.on.notes = true; }
+                    if (d.urgent) this.f.urgent = true;
+                    if (d.payment) {
+                        if (d.payment.method) this.f.method = d.payment.method;
+                        if (d.payment.amount) { this.other = false; this.percent = ''; this.advance = d.payment.amount.toFixed(2); review.push(`Adelanto de S/ ${this.advance}: se registrará como dinero recibido. Comprueba que ya te pagó.`); }
+                        else { this.percent = d.payment.percent; this.other = !this.percents.includes(+this.percent); this.applyPercent(); review.push(`Adelanto del ${this.percent}%: se registrará como dinero recibido. Comprueba que ya te pagó.`); }
+                    }
+                    this.ai.review = review; this.ai.done = true;
+                },
+                putWorks(r, works) {
+                    works.forEach(x => {
+                        const name = this.works.names.find(n => n.toLowerCase() === x.name.toLowerCase()) || x.name;
+                        if (!this.hasWork(r, name)) this.addWork(r, name);
+                        const work = r.extras.find(e => e.name.toLowerCase() === name.toLowerCase());
+                        if (x.detail) work.detail = x.detail;
+                        if (x.price) work.price = x.price;
+                    });
+                },
+                // Pone en el pedido la pieza elegida, con la cantidad, los trabajos y el precio que se dijeron
+                place(p, it) {
+                    this.rows.push(this.newRow(p));
+                    const r = this.rows[this.rows.length - 1];
+                    r.qty = it.quantity; r.note = it.note;
+                    if (it.price && this.canPrice && it.price !== this.auto(r.normal, r.wholesale)) r.special = it.price;
+                    this.putWorks(r, it.works);
+                    this.pending = this.pending.filter(x => x.uid !== it.uid);
+                    this.target = null;
+                },
+                newRow(p) {
+                    return { uid: this.seq++, service: false, category: p.category_id || 0, extras: [], track: p.track_stock, id: p.id, name: p.name, note: '', qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock };
+                },
+
                 addService() {
                     this.rows.push({ uid: this.seq++, service: true, category: 0, extras: [], track: false, id: this.serviceId, name: 'Servicio', note: '', qty: 1, normal: 0, wholesale: null, special: null, stock: 0 });
                 },
@@ -243,15 +381,18 @@
                     });
                 },
                 add(p) {
+                    if (this.target) { this.place(p, this.target); this.q = ''; this.results = []; this.message = ''; return; }
                     // Si esa pieza ya lleva trabajos o un detalle, la nueva va aparte: puede ser de otro color
                     const row = this.rows.find(r => r.id === p.id && !r.extras.length && !r.note);
                     if (row) row.qty = (+row.qty || 0) + 1;
-                    else this.rows.push({ uid: this.seq++, service: false, category: p.category_id || 0, extras: [], track: p.track_stock, id: p.id, name: p.name, note: '', qty: 1, normal: Math.round(p.price * 100) / 100, wholesale: p.wholesale ? Math.round(p.wholesale * 100) / 100 : null, special: null, stock: p.stock });
+                    else this.rows.push(this.newRow(p));
                     this.q = ''; this.results = []; this.message = '';
                 },
                 submit(e) {
                     const stop = text => { e.preventDefault(); this.error = text; };
                     if (this.busy) { e.preventDefault(); return; }
+                    if (this.custOptions.length) return stop('Elige cuál es el cliente, en el recuadro de arriba.');
+                    if (this.pending.length) return stop(`Falta elegir «${this.pending[0].label}», en el recuadro de arriba, o quítalo.`);
                     if (!this.customer && !(this.isNew && this.newName.trim())) return stop('Elige un cliente o escribe el nombre de uno nuevo.');
                     if (!this.rows.length) return stop('Agrega al menos un producto.');
                     if (this.rows.some(r => !(+r.qty > 0))) return stop('Revisa la cantidad de cada producto.');

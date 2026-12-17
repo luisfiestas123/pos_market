@@ -27,6 +27,9 @@ return [
     // Trabajos que se agregan a una pieza del pedido. Los que se escriban a mano también quedan como botón
     'order_extras' => array_filter(array_map('trim', explode(',', (string) env('ORDER_EXTRAS', 'Pintado,Stickers,Instalación,Envío')))),
 
+    // Lo que agrega de un toque el botón «Servicio completo»
+    'order_full_service' => array_filter(array_map('trim', explode(',', (string) env('ORDER_FULL_SERVICE', 'Pintado,Stickers,Instalación')))),
+
     // Condición que se imprime en cotizaciones y pedidos
     'order_terms' => env('ORDER_TERMS', 'Al confirmar el pedido, el cliente acepta que el adelanto no se devuelve si lo cancela.'),
 

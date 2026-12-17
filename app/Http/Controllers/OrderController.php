@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PaymentMethod;
+use App\Exceptions\AssistantUnavailableException;
 use App\Http\Requests\OrderRequest;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Assistant\AiProviderException;
+use App\Services\Assistant\OrderDraftService;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use DomainException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,6 +25,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Throwable;
 
 class OrderController extends Controller
 {
@@ -153,6 +159,32 @@ class OrderController extends Controller
         }
 
         return ['names' => $names->unique(fn ($n) => mb_strtolower($n))->take(12)->values()->all(), 'prices' => $prices];
+    }
+
+    /** Interpreta lo dictado o pegado y devuelve datos para llenar el formulario. No guarda nada. */
+    public function draft(Request $request, OrderDraftService $drafts): JsonResponse
+    {
+        $data = $request->validate(['text' => ['required', 'string', 'min:5', 'max:4000']], ['text.*' => 'Escribe o dicta el pedido (hasta 4000 letras).']);
+        @set_time_limit(150);
+
+        try {
+            $draft = $drafts->draft($request->user(), $data['text'], $this->works($request)['names']);
+        } catch (AssistantUnavailableException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        } catch (Throwable $e) {
+            report($e);
+            $why = match (true) {
+                $e instanceof AiProviderException => $e->friendly(),
+                $e instanceof ConnectionException => 'La IA tardó demasiado o no hay internet.',
+                default => 'No se pudo interpretar el pedido.',
+            };
+
+            return response()->json(['message' => Str::limit($why, 200).' Puedes llenar el pedido a mano o intentarlo otra vez.'], 502);
+        }
+
+        return $draft['empty']
+            ? response()->json(['message' => 'No encontré datos de un pedido en ese texto. Prueba, por ejemplo: «Heidy quiere un carenado de ZX6R pintado rojo para el viernes».'], 422)
+            : response()->json($draft);
     }
 
     public function create(Request $request): View
@@ -386,6 +418,7 @@ class OrderController extends Controller
             'percents' => $this->percents($request),
             'rows' => $rows,
             'works' => $this->works($request),
+            'aiEnabled' => ! $order->exists && app(OrderDraftService::class)->enabled(),
             'serviceId' => Product::service()->id,
             'bike' => $old
                 ? ['on' => filled($request->old('bike')) || filled($request->old('bike_notes')) || filled($request->old('bike_plate')), 'name' => (string) $request->old('bike'), 'plate' => (string) $request->old('bike_plate'), 'notes' => (string) $request->old('bike_notes'), 'here' => (bool) $request->old('bike_here')]
