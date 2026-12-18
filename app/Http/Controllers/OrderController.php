@@ -338,6 +338,15 @@ class OrderController extends Controller
         return $pdf->make($order)->stream("{$order->number}.pdf");
     }
 
+    /** Etiqueta con los datos del cliente para pegar en la caja del envío. */
+    public function shipping(Request $request, Order $order, OrderPdf $pdf): Response
+    {
+        $this->authorizeOrder($request, $order);
+        abort_if(in_array($order->status, ['quote', 'cancelled'], true), 404);
+
+        return $pdf->shipping($order)->stream("envio-{$order->number}.pdf");
+    }
+
     /** Porcentajes de adelanto: primero el habitual del negocio. @return array<int,int|float> */
     private function percents(Request $request): array
     {

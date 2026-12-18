@@ -77,6 +77,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/', 'store')->name('store')->middleware('throttle:30,1');
             Route::get('{order}', 'show')->name('show');
             Route::get('{order}/pdf', 'pdf')->name('pdf');
+            Route::get('{order}/shipping', 'shipping')->name('shipping');
             Route::post('{order}/confirm', 'confirm')->name('confirm');
             Route::post('{order}/status', 'status')->name('status');
             Route::post('{order}/urgent', 'urgent')->name('urgent');

@@ -413,6 +413,36 @@ class SimpleModeTest extends TestCase
         $this->assertNull($quote['balance']);
     }
 
+    public function test_shipping_label_carries_the_customer_data(): void
+    {
+        $this->customer->update(['name' => 'Heidy Solorzano Villanueva', 'phone' => '977149110']);
+        $this->order(['ship_to' => 'Huancayo, agencia']);
+        $order = Order::firstOrFail();
+        $pdf = app(\App\Services\OrderPdf::class);
+
+        $this->assertSame([
+            ['Nombre', 'HEIDY'], ['Apellido', 'SOLORZANO VILLANUEVA'], ['DNI', '12345678'], ['Cel.', '977 149 110'], ['Destino', 'HUANCAYO, AGENCIA'],
+        ], $pdf->shippingData($order)['rows']);
+        $response = $this->actingAs($this->cashier)->get(route('orders.shipping', $order))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $this->actingAs($this->owner)->get(route('orders.show', $order))->assertOk()->assertSee('Etiqueta de envío')->assertDontSee('Para la etiqueta de envío falta');
+
+        // Sin DNI avisa, pero se puede imprimir con la línea vacía
+        $this->customer->update(['doc_type' => '0', 'doc_number' => null]);
+        $this->actingAs($this->owner)->get(route('orders.show', $order))->assertOk()->assertSee('falta el DNI');
+        $this->actingAs($this->owner)->get(route('orders.shipping', $order))->assertOk();
+
+        foreach ([
+            'Heidy' => ['Heidy', ''], 'Juan Pérez' => ['Juan', 'Pérez'], 'Ana María Ríos Paz' => ['Ana María', 'Ríos Paz'],
+            'Luis De La Cruz Quispe' => ['Luis', 'De La Cruz Quispe'], 'Rosa Díaz de la Torre' => ['Rosa', 'Díaz de la Torre'],
+        ] as $name => $parts) {
+            $this->assertSame($parts, \App\Services\OrderPdf::splitName($name), $name);
+        }
+
+        $this->order(['mode' => 'quote']);
+        $this->actingAs($this->owner)->get(route('orders.shipping', Order::latest('id')->first()))->assertNotFound();
+    }
+
     public function test_customer_leaves_the_motorcycle_for_a_full_service(): void
     {
         $service = Product::service();

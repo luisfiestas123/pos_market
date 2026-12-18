@@ -20,11 +20,74 @@ class OrderPdf
             : Pdf::loadView('orders.pdf-brand', $this->data($order) + ['images' => $images])->setPaper('a4');
     }
 
+    /** Etiqueta A4 horizontal para pegar en la caja. Lo que falte sale con la línea vacía, para escribirlo a mano. */
+    public function shipping(Order $order): \Barryvdh\DomPDF\PDF
+    {
+        $order->load('customer', 'branch.company');
+
+        return Pdf::loadView('orders.shipping-pdf', $this->shippingData($order) + ['images' => $this->images(['ship-logo', 'ship-contact'])])->setPaper('a4', 'landscape');
+    }
+
+    public function shippingData(Order $order): array
+    {
+        $c = $order->customer;
+        $company = $order->branch->company;
+        $upper = fn (?string $text) => mb_strtoupper(trim((string) $text));
+        [$first, $last] = self::splitName($c->name);
+        $phone = preg_replace('/\D/', '', (string) $c->phone);
+        $document = filled($c->doc_number) && $c->doc_type !== '0' ? $c->doc_number : '';
+
+        return [
+            'number' => $order->number,
+            'company' => $company->trade_name ?: $company->legal_name, 'companyPhone' => $company->phone,
+            'rows' => [
+                ...($c->isCompany() ? [['Empresa', $upper($c->name)]] : [['Nombre', $upper($first)], ['Apellido', $upper($last)]]),
+                [['4' => 'C.E.', '6' => 'RUC', '7' => 'Pasaporte'][$c->doc_type] ?? 'DNI', $document],
+                ['Cel.', strlen($phone) === 9 ? trim(chunk_split($phone, 3, ' ')) : (string) $c->phone],
+                ['Destino', $upper($order->ship_to)],
+            ],
+        ];
+    }
+
+    /** Lo que la agencia suele pedir y todavía no está registrado. @return array<int,string> */
+    public static function missingForShipping(Order $order): array
+    {
+        $c = $order->customer;
+
+        return array_keys(array_filter([
+            'el DNI' => blank($c->doc_number) || $c->doc_type === '0',
+            'el celular' => blank($c->phone),
+            'el destino' => blank($order->ship_to),
+        ]));
+    }
+
+    /**
+     * El cliente se registra en un solo campo. En Perú los dos últimos son apellidos: «Heidy Solorzano Villanueva» → Heidy / Solorzano Villanueva.
+     * «de», «la», «del»… se quedan con el apellido que acompañan.
+     *
+     * @return array{0:string,1:string}
+     */
+    public static function splitName(string $name): array
+    {
+        $words = preg_split('/\s+/', trim($name)) ?: [];
+        $join = fn (string $w) => in_array(mb_strtolower($w), ['de', 'del', 'la', 'las', 'los', 'san', 'santa'], true);
+        $take = count($words) >= 3 ? 2 : (count($words) === 2 ? 1 : 0);
+        $at = count($words);
+        for (; $take > 0 && $at > 1; $take--) {
+            $at--;
+            while ($at > 1 && $join($words[$at - 1])) {
+                $at--;
+            }
+        }
+
+        return [implode(' ', array_slice($words, 0, $at)), implode(' ', array_slice($words, $at))];
+    }
+
     /** @return array<string,string>|null */
-    private function images(): ?array
+    private function images(array $names = ['page', 'head', 'clock', 'notes']): ?array
     {
         $images = [];
-        foreach (['page', 'head', 'clock', 'notes'] as $name) {
+        foreach ($names as $name) {
             $file = base_path(config('casamarket.order_brand_path')."/{$name}.jpg");
             if (! is_file($file)) {
                 return null;
