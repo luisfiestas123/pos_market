@@ -388,6 +388,31 @@ class SimpleModeTest extends TestCase
         $this->assertSame(2, Order::count());
     }
 
+    public function test_branded_pdf_lists_every_line_and_adds_up(): void
+    {
+        $this->order(['notes' => "Revisar el tubo de escape\nConsultar la chapa", 'items' => [
+            ['product_id' => $this->fairing->id, 'quantity' => 2, 'extras' => [['name' => 'Pintado', 'detail' => 'negro', 'price' => 350], ['name' => 'Stickers']]],
+            ['product_id' => Product::service()->id, 'quantity' => 1, 'extras' => [['name' => 'Tapizar asiento', 'price' => 100]]],
+        ]])->assertSessionHasNoErrors();
+        $order = Order::firstOrFail();
+        $pdf = app(\App\Services\OrderPdf::class);
+
+        $data = $pdf->data($order);
+        $this->assertSame(['2 Carenado Bross rojo (200.00 c/u)', '2 Pintado: negro (350.00 c/u)', '2 Stickers', 'Tapizar asiento'], array_column($data['lines'], 'text'));
+        $this->assertEquals($order->total, array_sum(array_column($data['lines'], 'amount')));
+        $this->assertEquals(1100, $data['balance']); // 1200 menos 100 de adelanto
+        $this->assertSame('Revisar el tubo de escape', $data['remarks'][0]);
+
+        $this->assertStringStartsWith('%PDF', $pdf->make($order)->output());
+        config(['casamarket.order_brand_path' => 'no/existe']); // sin imágenes de marca, sale el sencillo
+        $this->assertStringStartsWith('%PDF', $pdf->make($order)->output());
+
+        $this->order(['mode' => 'quote']);
+        $quote = $pdf->data(Order::latest('id')->first());
+        $this->assertStringStartsWith('PRESUPUESTO', $quote['title']);
+        $this->assertNull($quote['balance']);
+    }
+
     public function test_customer_leaves_the_motorcycle_for_a_full_service(): void
     {
         $service = Product::service();

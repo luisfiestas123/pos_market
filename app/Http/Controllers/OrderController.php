@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\Assistant\AiProviderException;
 use App\Services\Assistant\OrderDraftService;
+use App\Services\OrderPdf;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use DomainException;
@@ -330,13 +331,11 @@ class OrderController extends Controller
         });
     }
 
-    public function pdf(Request $request, Order $order): Response
+    public function pdf(Request $request, Order $order, OrderPdf $pdf): Response
     {
         $this->authorizeOrder($request, $order);
-        $order->load('customer', 'items', 'branch.company', 'payments');
 
-        return Pdf::loadView('orders.pdf', ['order' => $order, 'company' => $order->branch->company])->setPaper('a4')
-            ->stream("{$order->number}.pdf");
+        return $pdf->make($order)->stream("{$order->number}.pdf");
     }
 
     /** Porcentajes de adelanto: primero el habitual del negocio. @return array<int,int|float> */

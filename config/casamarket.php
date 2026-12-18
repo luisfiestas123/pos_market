@@ -30,6 +30,9 @@ return [
     // Lo que agrega de un toque el botón «Servicio completo»
     'order_full_service' => array_filter(array_map('trim', explode(',', (string) env('ORDER_FULL_SERVICE', 'Pintado,Stickers,Instalación')))),
 
+    // Imágenes de la empresa para el PDF del pedido (page, head, clock y notes .jpg). Si faltan, sale el PDF sencillo
+    'order_brand_path' => env('ORDER_BRAND_PATH', 'resources/brand/order'),
+
     // Condición que se imprime en cotizaciones y pedidos
     'order_terms' => env('ORDER_TERMS', 'Al confirmar el pedido, el cliente acepta que el adelanto no se devuelve si lo cancela.'),
 
