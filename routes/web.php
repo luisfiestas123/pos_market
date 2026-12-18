@@ -175,6 +175,13 @@ Route::post('labels/print', [LabelController::class, 'print'])->name('labels.pri
                 Route::put('accounts/{account}', 'update')->name('accounts.update')->middleware('throttle:30,1');
                 Route::delete('accounts/{account}', 'destroy')->name('accounts.destroy');
             });
+        // Logo, colores e imágenes del pedido y de la etiqueta de envío
+        Route::middleware(\App\Http\Middleware\EnsureFeature::class.':orders_enabled')->prefix('settings/design')
+            ->controller(\App\Http\Controllers\OrderDesignController::class)->group(function () {
+                Route::get('/', 'edit')->name('design.edit');
+                Route::post('/', 'update')->name('design.update')->middleware('throttle:30,1');
+                Route::get('sample/{type}', 'sample')->name('design.sample')->whereIn('type', ['order', 'label']);
+            });
         Route::get('settings/reset', [SystemResetController::class, 'edit'])->name('system.reset.edit');
 Route::post('settings/reset', [SystemResetController::class, 'reset'])->name('system.reset')->middleware('throttle:5,1');
 Route::get('settings/printer', [PrinterSettingsController::class, 'edit'])->name('printer.edit');

@@ -2,22 +2,27 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderPayment;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Str;
 
-/** Cotización o pedido para el cliente. Si hay imágenes de marca en resources/brand/order, usa esa presentación a color. */
+/** Cotización o pedido para el cliente y etiqueta de envío, con la presentación que eligió la empresa (OrderDesign). */
 class OrderPdf
 {
+    public function __construct(private OrderDesign $design) {}
+
     public function make(Order $order): \Barryvdh\DomPDF\PDF
     {
         $order->load('customer', 'items.product.fitments', 'branch.company', 'payments');
 
-        return ($images = $this->images()) === null
-            ? Pdf::loadView('orders.pdf', ['order' => $order, 'company' => $order->branch->company])->setPaper('a4')
-            : Pdf::loadView('orders.pdf-brand', $this->data($order) + ['images' => $images])->setPaper('a4');
+        $company = $order->branch->company;
+
+        return ($theme = $this->design->theme($company)) === null
+            ? Pdf::loadView('orders.pdf', ['order' => $order, 'company' => $company, 'terms' => $this->design->settings($company)['terms']])->setPaper('a4')
+            : Pdf::loadView('orders.pdf-brand', $this->data($order) + ['theme' => $theme])->setPaper('a4');
     }
 
     /** Etiqueta A4 horizontal para pegar en la caja. Lo que falte sale con la línea vacía, para escribirlo a mano. */
@@ -25,7 +30,7 @@ class OrderPdf
     {
         $order->load('customer', 'branch.company');
 
-        return Pdf::loadView('orders.shipping-pdf', $this->shippingData($order) + ['images' => $this->images(['ship-logo', 'ship-contact'])])->setPaper('a4', 'landscape');
+        return Pdf::loadView('orders.shipping-pdf', $this->shippingData($order) + ['theme' => $this->design->theme($order->branch->company)])->setPaper('a4', 'landscape');
     }
 
     public function shippingData(Order $order): array
@@ -83,19 +88,35 @@ class OrderPdf
         return [implode(' ', array_slice($words, 0, $at)), implode(' ', array_slice($words, $at))];
     }
 
-    /** @return array<string,string>|null */
-    private function images(array $names = ['page', 'head', 'clock', 'notes']): ?array
+    /** Pedido inventado para ver el diseño antes de usarlo. Con el estilo sencillo no hay qué mostrar. */
+    public function sample(Company $company, bool $label = false): ?\Barryvdh\DomPDF\PDF
     {
-        $images = [];
-        foreach ($names as $name) {
-            $file = base_path(config('casamarket.order_brand_path')."/{$name}.jpg");
-            if (! is_file($file)) {
-                return null;
-            }
-            $images[$name] = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($file));
+        $theme = $this->design->theme($company);
+        $name = $company->trade_name ?: $company->legal_name;
+        if ($label) {
+            return Pdf::loadView('orders.shipping-pdf', [
+                'theme' => $theme, 'number' => 'DE EJEMPLO', 'company' => $name, 'companyPhone' => $company->phone,
+                'rows' => [['Nombre', 'ANA MARÍA'], ['Apellido', 'TORRES QUISPE'], ['DNI', '00000000'], ['Cel.', '900 000 000'], ['Destino', 'HUANCAYO, AGENCIA']],
+            ])->setPaper('a4', 'landscape');
         }
 
-        return $images;
+        return $theme === null ? null : Pdf::loadView('orders.pdf-brand', [
+            'theme' => $theme, 'title' => 'EJEMPLO N° 000000', 'company' => $name, 'contact' => $this->contact($company),
+            'client' => 'Ana María Torres · 900 000 000', 'moto' => 'Honda Bross', 'date' => now()->locale('es')->translatedFormat('j \d\e F \d\e Y'),
+            'delivery' => now()->addDays(5)->locale('es')->translatedFormat('l j \d\e F \d\e Y'),
+            'lines' => [
+                ['text' => 'Carenado completo Bross 2018–2022 Rojo', 'note' => null, 'amount' => 900.0],
+                ['text' => 'Pintado: rojo con negro', 'note' => null, 'amount' => 350.0], ['text' => 'Stickers', 'note' => null, 'amount' => 0.0],
+            ],
+            'total' => 1250.0, 'payments' => [['label' => 'Pagado el '.now()->format('d/m/Y').' · Yape', 'amount' => 500.0]],
+            'advance' => 0, 'advancePercent' => null, 'balance' => 750.0, 'due' => null,
+            'remarks' => array_values(array_filter(['Enviar a: Huancayo, agencia', $this->design->settings($company)['terms']], 'filled')), 'sign' => false, 'cancelled' => false,
+        ])->setPaper('a4');
+    }
+
+    private function contact(Company $company): string
+    {
+        return implode(' · ', array_filter([$company->address, $company->phone ? "Tel. {$company->phone}" : null]));
     }
 
     public function data(Order $order): array
@@ -107,7 +128,7 @@ class OrderPdf
         return [
             'title' => ($order->status === 'quote' ? 'PRESUPUESTO' : 'PEDIDO').' N° '.sprintf('%06d', $order->id),
             'company' => $company->trade_name ?: $company->legal_name,
-            'contact' => implode(' · ', array_filter([$company->address, $company->phone ? "Tel. {$company->phone}" : null])),
+            'contact' => $this->contact($company),
             'client' => Str::limit($order->customer->name, 34).($order->customer->phone ? " · {$order->customer->phone}" : ''),
             // La moto que deja el cliente; si no deja ninguna, la moto para la que son las piezas
             'moto' => Str::limit($bike ?? $order->items->map(fn ($i) => $i->product?->motorcycleLine())->filter()->unique()->implode(' / '), 46) ?: null,
@@ -124,7 +145,7 @@ class OrderPdf
                 $order->bike_arrived_on ? 'Moto recibida en el taller el '.$order->bike_arrived_on->format('d/m/Y').'.' : null,
                 $order->bike_notes ? 'Cómo llegó la moto: '.preg_replace('/\R+/', ' ', $order->bike_notes) : null,
                 $order->ship_to ? "Enviar a: {$order->ship_to}" : null,
-                config('casamarket.order_terms'),
+                $this->design->settings($company)['terms'],
             ], 'filled')),
             'sign' => $order->bike_arrived_on !== null,
             'cancelled' => $order->status === 'cancelled',

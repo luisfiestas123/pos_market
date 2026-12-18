@@ -11,7 +11,7 @@ class Company extends Model
         'ruc', 'legal_name', 'trade_name', 'address', 'ubigeo', 'department',
         'province', 'district', 'phone', 'email', 'logo_path', 'sol_user',
         'sol_password', 'certificate_path', 'certificate_password',
-        'sunat_env', 'igv_rate', 'order_advance_percent', 'order_messages',
+        'sunat_env', 'igv_rate', 'order_advance_percent', 'order_messages', 'order_design',
     ];
 
     protected $hidden = ['sol_password', 'certificate_password'];
@@ -23,6 +23,7 @@ class Company extends Model
             'certificate_password' => 'encrypted',
             'igv_rate' => 'decimal:2',
             'order_messages' => 'array',
+            'order_design' => 'array',
             'production_since' => 'datetime',
         ];
     }

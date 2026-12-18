@@ -51,6 +51,6 @@
 @endif
 @if ($order->ship_to)<p><b>Enviar a:</b> {{ $order->ship_to }}</p>@endif
 @if ($order->status === 'cancelled')<p style="font-size:15px; font-weight:bold;">CANCELADO</p>@endif
-@if (filled(config('casamarket.order_terms')))<p style="margin-top:22px;">{{ config('casamarket.order_terms') }}</p>@endif
+@if (filled($terms))<p style="margin-top:22px;">{{ $terms }}</p>@endif
 <p style="font-size:9px; color:#555;">Documento interno. No es un comprobante de pago.</p>
 </body></html>

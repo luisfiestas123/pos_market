@@ -1,11 +1,13 @@
+@php($frame = $theme['frame'] ?? '#161616')
+@php($images = $theme['images'] ?? [])
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <style>
     @page { margin: 0; }
     body { font-family: Helvetica, sans-serif; color: #161616; margin: 0; }
     div, img { position: absolute; }
-    .frame { left: 20pt; top: 20pt; width: 796pt; height: 549pt; border: 3pt solid #7a3b1d; border-radius: 34pt; }
-    .divider { left: 362pt; top: 22pt; width: 0; height: 551pt; border-left: 3pt solid #7a3b1d; }
+    .frame { left: 20pt; top: 20pt; width: 796pt; height: 549pt; border: 3pt solid {{ $frame }}; border-radius: 34pt; }
+    .divider { left: 362pt; top: 22pt; width: 0; height: 551pt; border-left: 3pt solid {{ $frame }}; }
     .label { left: 384pt; width: 130pt; font-size: 25pt; font-weight: bold; }
     .value { left: 500pt; width: 300pt; height: 31pt; border-bottom: 1.5pt solid #161616; font-weight: bold; }
     .value span { position: absolute; left: 4pt; bottom: 3pt; width: 294pt; line-height: 1.1; }
@@ -14,12 +16,14 @@
 @php($size = fn ($text, $lines = 1) => max(12, min(31, round($lines * 294 / (0.68 * max(1, mb_strlen($text))), 1))))
 <div class="frame"></div>
 <div class="divider"></div>
-@if ($images)
+@if (isset($images['ship-logo']))
     <img src="{{ $images['ship-logo'] }}" style="left:38pt; top:46pt; width:308pt;">
+@endif
+@if (isset($images['ship-contact']))
     <img src="{{ $images['ship-contact'] }}" style="left:46pt; top:300pt; width:292pt;">
 @else
-    <div style="left:40pt; top:170pt; width:305pt; text-align:center; font-size:34pt; font-weight:bold;">{{ $company }}</div>
-    <div style="left:40pt; top:330pt; width:305pt; text-align:center; font-size:26pt; font-weight:bold;">{{ $companyPhone }}</div>
+    <div style="left:40pt; top:{{ isset($images['ship-logo']) ? 310 : 170 }}pt; width:305pt; text-align:center; font-size:{{ mb_strlen($company) > 26 ? 20 : (isset($images['ship-logo']) ? 24 : 34) }}pt; font-weight:bold;">{{ $company }}</div>
+    <div style="left:40pt; top:{{ isset($images['ship-logo']) ? 400 : 330 }}pt; width:305pt; text-align:center; font-size:30pt; font-weight:bold;">{{ $companyPhone }}</div>
 @endif
 <div style="left:40pt; top:524pt; width:305pt; text-align:center; font-size:14pt;">Pedido {{ $number }}</div>
 @foreach ($rows as $n => [$label, $value])

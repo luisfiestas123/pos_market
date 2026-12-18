@@ -404,7 +404,7 @@ class SimpleModeTest extends TestCase
         $this->assertSame('Revisar el tubo de escape', $data['remarks'][0]);
 
         $this->assertStringStartsWith('%PDF', $pdf->make($order)->output());
-        config(['casamarket.order_brand_path' => 'no/existe']); // sin imágenes de marca, sale el sencillo
+        config(['casamarket.order_brand_path' => 'no/existe']); // sin diseño a medida, usa el de los ajustes
         $this->assertStringStartsWith('%PDF', $pdf->make($order)->output());
 
         $this->order(['mode' => 'quote']);

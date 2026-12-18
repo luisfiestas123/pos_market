@@ -26,7 +26,7 @@
             ['users.index', 'Usuarios'], ['assistant.settings.edit', 'Proveedor de IA'], ['printer.edit', 'Impresora'],
         ];
         if (config('casamarket.orders_enabled')) {
-            array_splice($menu['Ajustes'], 1, 0, [['billing.edit', 'Cobros y mensajes']]);
+            array_splice($menu['Ajustes'], 1, 0, [['billing.edit', 'Cobros y mensajes'], ['design.edit', 'Diseño del pedido']]);
         }
         if (\App\Services\DatabaseReset::allowed()) {
             $menu['Ajustes'][] = ['system.reset.edit', 'Reiniciar datos'];
@@ -59,6 +59,7 @@
         'pos' => '<path d="M3 4h3l2.5 11h9.5l2-8H7M9 20h.01M17 20h.01"/>',
         'pos.index' => '<path d="M3 4h3l2.5 11h9.5l2-8H7M9 20h.01M17 20h.01"/>',
         'billing.edit' => '<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',
+        'design.edit' => '<path d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z"/>',
         'accounts.index' => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
         'orders.index' => '<path d="M9 4h6v3H9zM15 5h3a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h3M9 12h6M9 16h4"/>',
         'sales.index' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6"/>',
