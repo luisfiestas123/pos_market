@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\DocumentSeries;
+use App\Models\PaymentAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -38,6 +39,7 @@ class DatabaseReset
     {
         $keep = array_merge(self::TECHNICAL, [
             (new User)->getTable(), (new Company)->getTable(), (new Branch)->getTable(), (new DocumentSeries)->getTable(),
+            (new PaymentAccount)->getTable(), // las cuentas de cobro son configuración de la empresa
         ]);
         if ($keepCategories) {
             $keep[] = (new Category)->getTable();

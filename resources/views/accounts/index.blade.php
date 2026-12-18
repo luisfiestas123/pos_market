@@ -29,6 +29,15 @@
             @if ($owed > 0)<a href="{{ route('orders.index', ['tab' => 'receivable']) }}" class="mt-3 block rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Además te deben {{ $money($owed) }}. Ver quién</a>@endif
         </section>
 
+        @if ($r['accounts'])
+            <section class="rounded-xl bg-white p-4 shadow">
+                <h3 class="mb-2 font-semibold">A qué cuenta llegó</h3>
+                @foreach ($r['accounts'] as $a)<p class="flex justify-between gap-3 border-t py-2 text-sm first:border-0"><span class="min-w-0">{{ $a['name'] }}<span class="block text-xs text-gray-600">{{ $a['holder'] }}</span></span><b class="flex-none">{{ $money($a['total']) }}</b></p>@endforeach
+                @if ($r['without_account'] > 0)<p class="flex justify-between gap-3 border-t py-2 text-sm"><span>Sin indicar la cuenta</span><b class="flex-none">{{ $money($r['without_account']) }}</b></p>@endif
+                <p class="text-xs text-gray-600">Compáralo con tu Yape y tu banco. Las ventas rápidas no indican la cuenta.</p>
+            </section>
+        @endif
+
         <section class="rounded-xl bg-white p-4 shadow">
             <h3 class="mb-2 font-semibold">Vendido y entregado</h3>
             <p>{{ $r['sold_count'] }} {{ $r['sold_count'] === 1 ? 'entrega' : 'entregas' }} por <b>{{ $money($r['sold']) }}</b></p>

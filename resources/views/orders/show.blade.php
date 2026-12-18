@@ -19,6 +19,9 @@
                 <div class="rounded-lg {{ $order->balance() > 0 ? 'bg-amber-50' : 'bg-green-50' }} p-2"><dt class="text-xs text-gray-600">Saldo</dt><dd class="font-semibold">{{ $money($order->balance()) }}</dd></div>
             </dl>
             <div class="mt-3 space-y-1 text-sm">
+                @if ($order->advance_agreed && ($order->status === 'quote' || $order->isActive()))
+                    <p class="{{ $order->advancePending() > 0 ? 'rounded-lg bg-amber-50 px-3 py-2 text-amber-900' : '' }}">Adelanto acordado: <b>{{ $money($order->advance_agreed) }}</b>{{ $order->advance_percent !== null ? ' ('.($order->advance_percent + 0).'%)' : '' }} · {{ $order->advancePending() > 0 ? 'falta recibir '.$money($order->advancePending()) : 'recibido' }}</p>
+                @endif
                 @if ($order->promised_date)<p>Entrega: <b>{{ $order->promised_date->format('d/m/Y') }}</b></p>@endif
                 @if ($order->payment_due_date)<p class="{{ $order->isOverdue() ? 'text-red-700' : '' }}">Fecha límite de pago: <b>{{ $order->payment_due_date->format('d/m/Y') }}</b>{{ $order->isOverdue() ? ' (vencida)' : '' }}</p>@endif
                 @if ($order->bike)
@@ -34,7 +37,6 @@
                 @if ($order->status === 'cancelled')<p class="text-red-700">Cancelado el {{ $order->cancelled_at->format('d/m/Y') }}: {{ $order->cancel_reason }}. {{ $order->balance() > 0 ? 'El saldo se sigue cobrando.' : '' }}</p>@endif
             </div>
             <div class="mt-4 flex flex-wrap gap-2">
-                <a href="{{ $order->whatsappUrl() }}" target="_blank" rel="noopener" class="rounded-lg bg-green-600 px-4 py-2 font-medium text-white">WhatsApp</a>
                 <a href="{{ route('orders.pdf', $order) }}" target="_blank" class="rounded-lg border border-gray-300 px-4 py-2">PDF</a>
                 @if (! in_array($order->status, ['quote', 'cancelled'], true))<a href="{{ route('orders.shipping', $order) }}" target="_blank" class="rounded-lg border px-4 py-2 {{ $order->ship_to ? 'border-ink bg-ink text-white' : 'border-gray-300' }}">Etiqueta de envío</a>@endif
                 @if (in_array($order->status, ['confirmed', 'in_progress'], true))<a href="{{ route('orders.workshop.pdf', ['order' => $order->id]) }}" target="_blank" class="rounded-lg border border-gray-300 px-4 py-2">Hoja del taller</a>@endif
@@ -46,11 +48,33 @@
             </div>
         </section>
 
+        @if ($messages)
+            {{-- Mensajes ya escritos: abren WhatsApp y la persona los envía --}}
+            <section class="rounded-xl bg-white p-4 shadow">
+                <h3 class="mb-2 font-semibold">Enviar por WhatsApp</h3>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    @foreach ($messages as $m)
+                        <a href="{{ $m['url'] }}" target="_blank" rel="noopener" class="rounded-xl border border-green-600 px-4 py-3 text-center font-medium {{ $m['main'] ? 'bg-green-600 text-white sm:col-span-2' : 'bg-white text-green-800' }}">{{ $m['label'] }}</a>
+                    @endforeach
+                </div>
+                @if (! $order->customer->phone)<p class="mt-2 text-sm text-gray-600">El cliente no tiene celular registrado: WhatsApp te pedirá elegir el contacto.</p>@endif
+                @if (! $hasAccounts)<p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Todavía no hay cuentas para cobrar, así que los mensajes salen sin ellas. @if (auth()->user()->isAdmin())<a class="font-semibold underline" href="{{ route('billing.edit') }}">Agregarlas</a>@else Pídeselo al administrador.@endif</p>@endif
+            </section>
+        @endif
+
         @if ($order->status === 'quote')
-            <form method="POST" action="{{ route('orders.confirm', $order) }}" class="rounded-xl bg-white p-4 shadow">
-                @csrf
-                <button class="w-full rounded-xl bg-green-600 py-3 font-semibold text-white">El cliente aceptó: confirmar pedido</button>
-            </form>
+            <section class="space-y-3 rounded-xl bg-white p-4 shadow">
+                <h3 class="font-semibold">Cuando el cliente acepte</h3>
+                <form method="POST" action="{{ route('orders.confirm', $order) }}" class="space-y-3" x-data="{ busy: false }" @submit="busy ? $event.preventDefault() : busy = true">
+                    @csrf <input type="hidden" name="token" value="{{ $token }}">
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="text-sm">Pagó S/<input type="number" inputmode="decimal" step="0.01" min="0.01" max="{{ $order->total }}" name="amount" value="{{ old('amount', $order->advancePending() > 0 ? number_format($order->advancePending(), 2, '.', '') : '') }}" required class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
+                        <label class="text-sm">Por dónde<select name="method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@include('orders.partials.pay-options', ['options' => $payOptions, 'selected' => $payDefault['advance']])</select></label>
+                    </div>
+                    <button :disabled="busy" class="w-full rounded-xl bg-green-600 py-3 font-semibold text-white disabled:opacity-50">Ya pagó: confirmar el pedido</button>
+                </form>
+                <form method="POST" action="{{ route('orders.confirm', $order) }}">@csrf<button class="w-full rounded-xl border border-gray-400 py-3">Confirmar sin adelanto todavía</button></form>
+            </section>
         @elseif ($order->isActive())
             <section class="rounded-xl bg-white p-4 shadow">
                 <h3 class="mb-2 font-semibold">Avance</h3>
@@ -71,7 +95,7 @@
                 @foreach ($order->items as $i)<input type="hidden" name="quantities[{{ $i->id }}]" value="{{ $i->pending() }}">@endforeach
                 <input type="hidden" name="amount" value="{{ number_format($order->balance(), 2, '.', '') }}">
                 @if ($order->balance() > 0)
-                    <label class="mb-2 flex items-center justify-between gap-2">Paga con<select name="method" class="rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected($k === 'yape')>{{ $v }}</option>@endforeach</select></label>
+                    <label class="mb-2 flex items-center justify-between gap-2">Paga con<select name="method" class="rounded-lg border-gray-300 text-lg">@include('orders.partials.pay-options', ['options' => $payOptions, 'selected' => $payDefault['balance']])</select></label>
                 @endif
                 <button :disabled="busy" class="w-full rounded-xl bg-green-600 py-4 text-lg font-semibold text-white disabled:opacity-50">{{ $order->balance() > 0 ? 'Cobrar '.$money($order->balance()).' y entregar todo' : 'Entregar todo (ya está pagado)' }}</button>
             </form>
@@ -110,7 +134,7 @@
                             <p class="text-sm">Saldo del pedido: <b>{{ $money($order->balance()) }}</b>. Si te paga ahora, escribe cuánto.</p>
                             <div class="grid grid-cols-2 gap-2">
                                 <label class="text-sm">Cobrar ahora S/<input type="number" inputmode="decimal" step="0.01" min="0" max="{{ $order->balance() }}" name="amount" value="{{ old('amount') }}" placeholder="0.00" class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
-                                <label class="text-sm">Medio<select name="method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected(old('method', 'yape') === $k)>{{ $v }}</option>@endforeach</select></label>
+                                <label class="text-sm">Medio<select name="method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@include('orders.partials.pay-options', ['options' => $payOptions, 'selected' => $payDefault[$order->advancePending() > 0 ? 'advance' : 'balance']])</select></label>
                             </div>
                             @if ($canManage)
                                 <label class="block text-sm">Si queda debiendo, fecha límite de pago<input type="date" name="payment_due_date" value="{{ old('payment_due_date', $order->payment_due_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
@@ -132,7 +156,7 @@
                 <h3 class="mb-2 font-semibold">Pagos</h3>
                 @forelse ($order->payments as $p)
                     <div class="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm first:border-0 {{ $p->voided_at ? 'text-gray-500' : '' }}">
-                        <span>{{ $p->created_at->format('d/m/Y H:i') }} · {{ \App\Models\OrderPayment::METHODS[$p->method->value] }} · {{ $p->user->name }}@if ($p->reference) · {{ $p->reference }}@endif
+                        <span>{{ $p->created_at->format('d/m/Y H:i') }} · {{ $p->channel }} · {{ $p->user->name }}@if ($p->reference) · {{ $p->reference }}@endif
                             @if ($p->voided_at)<span class="block">Anulado: {{ $p->void_reason }}</span>@endif</span>
                         <b class="{{ $p->voided_at ? 'line-through' : '' }}">{{ $money($p->amount) }}</b>
                         @if ($canManage && ! $p->voided_at)
@@ -145,23 +169,82 @@
                     <p class="text-sm text-gray-500">Todavía no hay pagos.</p>
                 @endforelse
                 @if ($order->balance() > 0)
-                    <form method="POST" action="{{ route('orders.pay', $order) }}" class="mt-3 space-y-3 border-t pt-3" x-data="{ busy: false, amount: @js(old('amount', '')), max: {{ $order->balance() }} }" @submit="busy ? $event.preventDefault() : busy = true">
+                    <form method="POST" action="{{ route('orders.pay', $order) }}" class="mt-3 space-y-3 border-t pt-3" x-data="{ busy: false, amount: @js(old('amount', $order->advancePending() > 0 ? number_format($order->advancePending(), 2, '.', '') : '')), max: {{ $order->balance() }} }" @submit="busy ? $event.preventDefault() : busy = true">
                         @csrf <input type="hidden" name="token" value="{{ $token }}">
                         <div class="flex flex-wrap gap-2">
-                            @if ((float) $order->paid_amount === 0.0)
+                            @if ((float) $order->paid_amount === 0.0 && ! $order->advance_agreed)
                                 @foreach ($percents as $pct)<button type="button" @click="amount = '{{ number_format($order->total * $pct / 100, 2, '.', '') }}'" class="rounded-lg border border-gray-300 px-4 py-2">{{ $pct }}%</button>@endforeach
                             @endif
+                            @if ($order->advancePending() > 0)<button type="button" @click="amount = '{{ number_format($order->advancePending(), 2, '.', '') }}'" class="rounded-lg border border-ink bg-ink px-4 py-2 text-white">Adelanto acordado</button>@endif
                             <button type="button" @click="amount = max.toFixed(2)" class="rounded-lg border border-gray-300 px-4 py-2">Todo el saldo</button>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
                             <label class="text-sm">Monto S/<input type="number" inputmode="decimal" step="0.01" min="0.01" :max="max" name="amount" x-model="amount" required class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
-                            <label class="text-sm">Medio<select name="method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" @selected(old('method', 'yape') === $k)>{{ $v }}</option>@endforeach</select></label>
+                            <label class="text-sm">Medio<select name="method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@include('orders.partials.pay-options', ['options' => $payOptions, 'selected' => $payDefault[$order->advancePending() > 0 ? 'advance' : 'balance']])</select></label>
                         </div>
                         <input name="reference" maxlength="100" placeholder="N.º de operación (opcional)" aria-label="Número de operación" class="w-full rounded-lg border-gray-300">
                         <button :disabled="busy" class="w-full rounded-xl bg-green-600 py-3 font-semibold text-white disabled:opacity-50">Registrar pago</button>
                     </form>
                 @endif
             </section>
+        @endif
+
+        {{-- Datos que el cliente responde por WhatsApp --}}
+        @if ($order->status !== 'cancelled')
+            <details class="rounded-xl bg-white p-4 shadow" @if ($errors->any() && old('ship_name')) open @endif>
+                <summary class="cursor-pointer font-semibold">Datos de envío</summary>
+                <form method="POST" action="{{ route('orders.shipping-data', $order) }}" class="mt-3 space-y-3" x-data="shippingData()">
+                    @csrf
+                    <label class="block text-sm">Pega aquí lo que respondió el cliente<textarea x-model="text" @input.debounce.200ms="read()" rows="4" placeholder="Nombre y apellidos completos: …&#10;DNI: …&#10;Agencia de envío: …" class="mt-1 w-full rounded-lg border-gray-300 text-base"></textarea></label>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="text-sm sm:col-span-2">Nombre y apellidos<input name="ship_name" x-model="f.name" maxlength="255" required class="mt-1 w-full rounded-lg border-gray-300 text-base"></label>
+                        @if (in_array($order->customer->doc_type, ['0', '1'], true))<label class="text-sm">DNI<input name="ship_document" x-model="f.doc" inputmode="numeric" maxlength="8" class="mt-1 w-full rounded-lg border-gray-300 text-base"></label>@endif
+                        <label class="text-sm">Celular<input name="ship_phone" x-model="f.phone" inputmode="tel" maxlength="20" class="mt-1 w-full rounded-lg border-gray-300 text-base"></label>
+                        <label class="text-sm sm:col-span-2">Destino (agencia, ciudad y dirección)<input name="ship_to" x-model="f.to" maxlength="200" class="mt-1 w-full rounded-lg border-gray-300 text-base"></label>
+                        <label class="text-sm sm:col-span-2">Guía o clave de recojo (cuando ya lo enviaste)<input name="ship_code" x-model="f.code" maxlength="100" class="mt-1 w-full rounded-lg border-gray-300 text-base"></label>
+                    </div>
+                    <button class="w-full rounded-xl bg-ink py-3 font-semibold text-white">Guardar datos de envío</button>
+                </form>
+                <script>
+                    function shippingData() {
+                        return {
+                            text: '',
+                            f: {
+                                name: @js(old('ship_name', $order->customer->name)), doc: @js(old('ship_document', $order->customer->doc_type === '1' ? $order->customer->doc_number : '') ?? ''),
+                                phone: @js(old('ship_phone', $order->customer->phone) ?? ''), to: @js(old('ship_to', $order->ship_to) ?? ''), code: @js(old('ship_code', $order->ship_code) ?? ''),
+                            },
+                            // Entiende las respuestas con etiquetas («DNI: …») y también las que vienen solo con los datos, uno por línea
+                            read() {
+                                const clean = s => s.replace(/[*_✅🟥☑️✔️👉•]/gu, '').trim(), place = [], loose = [];
+                                let name = '', doc = '', phone = '', agency = '';
+                                // Se ignora la hora y el nombre que agrega WhatsApp al copiar, y nuestro propio aviso
+                                this.text.split(/\r?\n/).map(l => clean(l.replace(/^\[[^\]]+\]\s*[^:]{1,40}:\s*/, ''))).filter(l => l && !/^verificar que los datos/i.test(l)).forEach(line => {
+                                    const m = line.match(/^([^:]{2,60}):\s*(.*)$/), label = m ? m[1].toLowerCase() : '', value = m ? m[2].trim() : line;
+                                    if (m && !value) return;
+                                    if (/nombre|apellido/.test(label)) name = value;
+                                    else if (/dni|documento/.test(label)) doc = value.replace(/\D/g, '');
+                                    else if (/cel|tel|whats/.test(label)) phone = value.replace(/[^\d+]/g, '');
+                                    else if (/agencia/.test(label)) agency = value;
+                                    else if (/depart|direcc|ciudad|destino|provincia|distrito/.test(label)) place.push(value);
+                                    else if (!m || !label) loose.push(value);
+                                });
+                                loose.forEach(v => {
+                                    const n = v.replace(/[\s.-]/g, '').replace(/^(dni|cel|celular)/i, '').replace(/^\+?51(?=9\d{8}$)/, '');
+                                    if (!doc && /^\d{8}$/.test(n)) doc = n;
+                                    else if (!phone && /^9\d{8}$/.test(n)) phone = n;
+                                    else if (!name && /^[\p{L} .'-]{5,}$/u.test(v) && v.includes(' ')) name = v;
+                                    else place.push(v);
+                                });
+                                if (name) this.f.name = name;
+                                if (/^\d{8}$/.test(doc)) this.f.doc = doc;
+                                if (phone) this.f.phone = phone;
+                                const to = [agency, ...place].filter(Boolean).join(', ');
+                                if (to) this.f.to = to.slice(0, 200);
+                            },
+                        };
+                    }
+                </script>
+            </details>
         @endif
 
         @if ($order->sales->isNotEmpty())

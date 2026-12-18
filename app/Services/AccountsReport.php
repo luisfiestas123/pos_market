@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CashSession;
 use App\Models\OrderPayment;
+use App\Models\PaymentAccount;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -38,6 +39,13 @@ class AccountsReport
         $otherIncome = round((float) $movements->where('type', 'income')->sum('amount'), 2);
         $sold = round((float) (clone $sales)->sum('total'), 2);
 
+        // A qué Yape o cuenta llegó cada pago de los pedidos, para compararlo con el celular y el banco
+        $accounts = DB::table('order_payments as p')->join('orders as o', 'o.id', '=', 'p.order_id')->join('payment_accounts as a', 'a.id', '=', 'p.payment_account_id')
+            ->where('o.branch_id', $branchId)->whereNull('p.voided_at')->whereBetween('p.created_at', $times)
+            ->selectRaw('a.id, a.method, a.label, a.number, a.holder, SUM(p.amount) as total')->groupBy('a.id', 'a.method', 'a.label', 'a.number', 'a.holder')->orderByDesc('total')->get()
+            ->map(fn ($a) => ['name' => (new PaymentAccount(['method' => $a->method, 'label' => $a->label, 'number' => $a->number]))->short, 'holder' => $a->holder, 'total' => round((float) $a->total, 2)])->all();
+        $digital = (float) $money->whereIn('method', ['yape', 'plin', 'transfer'])->sum('total');
+
         // Pintado, stickers, instalación… de lo ya entregado
         $works = [];
         foreach ((clone $items)->whereNotNull('i.extras')->select('i.extras', 'i.quantity')->get() as $row) {
@@ -70,6 +78,8 @@ class AccountsReport
             'sold_count' => (clone $sales)->count(),
             'margin' => round($sold - (float) (clone $items)->selectRaw('COALESCE(SUM(i.quantity * COALESCE(NULLIF(i.unit_cost, 0), p.cost_price, 0)), 0) as c')->value('c'), 2),
             'without_cost' => (clone $items)->whereRaw('COALESCE(NULLIF(i.unit_cost, 0), p.cost_price, 0) <= 0')->whereRaw("COALESCE(p.code, '') <> ?", [\App\Models\Product::SERVICE_CODE])->distinct()->count('i.product_id'),
+            'accounts' => $accounts,
+            'without_account' => max(0.0, round($digital - array_sum(array_column($accounts, 'total')), 2)),
             'works' => collect($works)->sortByDesc('total')->values()->all(),
             'top' => (clone $items)->selectRaw('COALESCE(MAX(p.name), MAX(i.description)) as description, SUM(i.quantity) as qty, SUM(i.total) as total')->groupBy('i.product_id')->orderByDesc('qty')->limit(5)->get(),
             'days' => $days,

@@ -8,10 +8,12 @@ use App\Http\Requests\OrderRequest;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderPayment;
+use App\Models\PaymentAccount;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Assistant\AiProviderException;
 use App\Services\Assistant\OrderDraftService;
+use App\Services\OrderMessages;
 use App\Services\OrderPdf;
 use App\Services\OrderService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -214,12 +216,17 @@ class OrderController extends Controller
     public function show(Request $request, Order $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load(['customer', 'user', 'items.product.stocks' => fn ($q) => $q->where('branch_id', $order->branch_id), 'payments.user', 'sales.user']);
+        $order->load(['customer', 'user', 'items.product.stocks' => fn ($q) => $q->where('branch_id', $order->branch_id), 'payments.user', 'payments.account', 'sales.user', 'branch.company']);
+        $company = $order->branch->company_id;
 
         return view('orders.show', [
             'order' => $order,
             'token' => (string) Str::uuid(),
             'percents' => $this->percents($request),
+            'messages' => app(OrderMessages::class)->menu($order),
+            'payOptions' => PaymentAccount::options($company),
+            'payDefault' => ['advance' => PaymentAccount::defaultOption($company, 'advance'), 'balance' => PaymentAccount::defaultOption($company, 'balance')],
+            'hasAccounts' => PaymentAccount::where('company_id', $company)->where('is_active', true)->exists(),
             'canManage' => $request->user()->role->value !== 'cashier',
         ]);
     }
@@ -250,6 +257,19 @@ class OrderController extends Controller
     {
         $this->authorizeOrder($request, $order);
 
+        $account = $this->splitAccount($request);
+        $data = $request->validate([
+            'amount' => ['nullable', 'numeric', 'gt:0', 'max:9999999'], 'method' => ['nullable', 'required_with:amount', Rule::enum(PaymentMethod::class)],
+            'token' => ['nullable', 'required_with:amount', 'uuid'], 'reference' => ['nullable', 'string', 'max:100'],
+        ]);
+        if (! empty($data['amount'])) {
+            return $this->once($request, function () use ($request, $order, $data, $account) {
+                $this->orders->confirm($order, ['method' => $data['method'], 'amount' => (float) $data['amount'], 'reference' => $data['reference'] ?? null, 'account' => $account], $request->user());
+
+                return back()->with('status', sprintf('Pedido confirmado y adelanto de S/ %.2f registrado.', $data['amount']));
+            });
+        }
+
         return $this->run(function () use ($order) {
             $this->orders->confirm($order);
 
@@ -272,6 +292,7 @@ class OrderController extends Controller
     public function pay(Request $request, Order $order): RedirectResponse
     {
         $this->authorizeOrder($request, $order);
+        $account = $this->splitAccount($request);
         $data = $request->validate([
             'token' => ['required', 'uuid'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
@@ -279,11 +300,46 @@ class OrderController extends Controller
             'reference' => ['nullable', 'string', 'max:100'],
         ]);
 
-        return $this->once($request, function () use ($request, $order, $data) {
-            $this->orders->pay($order, $data['method'], (float) $data['amount'], $data['reference'] ?? null, $request->user());
+        return $this->once($request, function () use ($request, $order, $data, $account) {
+            $this->orders->pay($order, $data['method'], (float) $data['amount'], $data['reference'] ?? null, $request->user(), $account);
 
             return back()->with('status', sprintf('Pago de S/ %.2f registrado.', $data['amount']));
         });
+    }
+
+    /** Datos que el cliente mandó por WhatsApp para el envío: completan al cliente y al pedido. */
+    public function shippingData(Request $request, Order $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_if($order->status === 'cancelled', 404);
+        $data = $request->validate([
+            'ship_name' => ['required', 'string', 'max:255'], 'ship_document' => ['nullable', 'digits:8'], 'ship_phone' => ['nullable', 'string', 'max:20'],
+            'ship_to' => ['nullable', 'string', 'max:200'], 'ship_code' => ['nullable', 'string', 'max:100'],
+        ], ['ship_name.required' => 'Escribe el nombre del cliente.', 'ship_document.digits' => 'El DNI debe tener 8 números.']);
+
+        $customer = $order->customer;
+        $changes = ['name' => trim($data['ship_name']), 'phone' => $data['ship_phone'] ?? $customer->phone];
+        // El RUC, carné o pasaporte ya registrado no se reemplaza por un DNI
+        if (filled($data['ship_document'] ?? null) && in_array($customer->doc_type, ['0', '1'], true)) {
+            $other = Customer::withTrashed()->where('doc_type', '1')->where('doc_number', $data['ship_document'])->whereKeyNot($customer->id)->first();
+            if ($other) {
+                return back()->withInput()->withErrors("Ese DNI ya está registrado a nombre de {$other->name}. Revisa si es el mismo cliente.");
+            }
+            $changes += ['doc_type' => '1', 'doc_number' => $data['ship_document']];
+        }
+        $customer->update($changes);
+        $order->update(['ship_to' => $data['ship_to'] ?? null, 'ship_code' => $data['ship_code'] ?? null]);
+
+        return back()->with('status', 'Datos de envío guardados.');
+    }
+
+    /** Cambia «acc:3» por su medio de pago y devuelve la cuenta elegida. */
+    private function splitAccount(Request $request): ?int
+    {
+        [$method, $account] = PaymentAccount::split($request->input('method'), $request->user()->branch->company_id);
+        $request->merge(['method' => $method, 'account_id' => $account]);
+
+        return $account;
     }
 
     public function voidPayment(Request $request, Order $order, OrderPayment $payment): RedirectResponse
@@ -302,6 +358,7 @@ class OrderController extends Controller
     public function deliver(Request $request, Order $order): RedirectResponse
     {
         $this->authorizeOrder($request, $order);
+        $account = $this->splitAccount($request);
         $data = $request->validate([
             'token' => ['required', 'uuid'],
             'quantities' => ['required', 'array'],
@@ -311,8 +368,8 @@ class OrderController extends Controller
             'payment_due_date' => ['nullable', 'date'],
         ]);
 
-        return $this->once($request, function () use ($request, $order, $data) {
-            $payment = (float) ($data['amount'] ?? 0) > 0 ? ['method' => $data['method'] ?? 'cash', 'amount' => (float) $data['amount'], 'reference' => null] : null;
+        return $this->once($request, function () use ($request, $order, $data, $account) {
+            $payment = (float) ($data['amount'] ?? 0) > 0 ? ['method' => $data['method'] ?? 'cash', 'amount' => (float) $data['amount'], 'reference' => null, 'account' => $account] : null;
             $sale = $this->orders->deliver($order, $data['quantities'], $payment, $data['payment_due_date'] ?? null, $request->user());
 
             return back()->with('status', "Entrega registrada con el ticket {$sale->full_number}.");
@@ -424,6 +481,8 @@ class OrderController extends Controller
             'order' => $order,
             'token' => (string) Str::uuid(),
             'percents' => $this->percents($request),
+            'payOptions' => PaymentAccount::options($request->user()->branch->company_id),
+            'payDefault' => PaymentAccount::defaultOption($request->user()->branch->company_id, 'advance'),
             'rows' => $rows,
             'works' => $this->works($request),
             'aiEnabled' => ! $order->exists && app(OrderDraftService::class)->enabled(),

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\PaymentMethod;
+use App\Models\PaymentAccount;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,6 +12,12 @@ class OrderRequest extends FormRequest
     public function authorize(): bool
     {
         return true; // quién puede editar o cambiar precios lo controlan las rutas y OrderService
+    }
+
+    protected function prepareForValidation(): void
+    {
+        [$method, $account] = PaymentAccount::split($this->input('advance_method'), $this->user()->branch->company_id);
+        $this->merge(['advance_method' => $method, 'advance_account_id' => $account]);
     }
 
     public function rules(): array
@@ -43,6 +50,8 @@ class OrderRequest extends FormRequest
             'advance_percent' => ['nullable', 'numeric', 'min:1', 'max:100', 'required_if_accepted:save_percent'],
             'save_percent' => ['nullable', 'boolean'],
             'advance_method' => ['nullable', Rule::enum(PaymentMethod::class)],
+            'advance_account_id' => ['nullable', 'integer'],
+            'advance_pending' => ['nullable', 'boolean'],
             'advance_reference' => ['nullable', 'string', 'max:100'],
         ];
     }

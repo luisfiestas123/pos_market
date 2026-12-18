@@ -52,6 +52,7 @@ class WorkshopAnalytics
         return [
             'collected_pen' => $r['collected'],
             'collected_by_method' => collect($r['methods'])->mapWithKeys(fn ($v, $m) => [\App\Models\OrderPayment::METHODS[$m] => $v])->all(),
+            'collected_by_account' => $r['accounts'],
             'other_income_pen' => $r['other_income'],
             'expenses_pen' => $r['expenses'],
             'main_expenses' => $r['expense_rows']->take(8)->map(fn ($e) => ['date' => $e->day, 'concept' => $e->concept, 'amount_pen' => (float) $e->amount])->values()->all(),
@@ -112,7 +113,7 @@ class WorkshopAnalytics
                 'is_urgent' => (bool) $o->is_urgent,
                 'is_late' => $o->isActive() && $o->promised_date !== null && $o->promised_date->lt(today()),
                 'products' => $o->items->map(fn ($i) => ($i->quantity + 0)." x {$i->fullDescription()}".($i->delivered_quantity > 0 ? ' (entregado '.($i->delivered_quantity + 0).')' : ''))->all(),
-                'total_pen' => (float) $o->total, 'paid_pen' => (float) $o->paid_amount, 'balance_pen' => $o->balance(),
+                'total_pen' => (float) $o->total, 'paid_pen' => (float) $o->paid_amount, 'balance_pen' => $o->balance(), 'agreed_advance_not_paid_pen' => $o->advancePending(),
             ])->all(),
         ];
     }

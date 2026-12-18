@@ -64,6 +64,7 @@ Reglas:
 - bike: solo si el cliente deja o envía su moto al taller. condition es cómo llega (rayones, faltantes). arrived es true solo si la moto ya está en el taller.
 - ship_to: ciudad o agencia a donde se envía al terminar. La ciudad de la que viene la moto no es el destino, salvo que digan que regresa.
 - price: precio de una unidad, solo si el texto lo dice para esa pieza o trabajo. Si dan un precio por todo junto, ponlo en unclear.
+- agreed_advance: adelanto acordado para separar el pedido que todavía NO se paga («separa con 50%», «va a dejar 200»).
 - payment: solo dinero que el cliente YA pagó o deja ahora. Si dicen un porcentaje usa percent.
 - urgent: true solo si hay apuro explícito.
 - notes: indicaciones para el taller que no entren en otro campo, sin precios.
@@ -90,6 +91,7 @@ PROMPT;
                 'bike' => ['type' => 'object', 'properties' => ['description' => $text('Marca, modelo, año y color'), 'plate' => $text(), 'condition' => $text(), 'arrived' => ['type' => 'boolean']]],
                 'ship_to' => $text(), 'delivery_date' => $text('AAAA-MM-DD'), 'payment_due_date' => $text('AAAA-MM-DD, solo si es al crédito'),
                 'urgent' => ['type' => 'boolean'], 'notes' => $text(),
+                'agreed_advance' => ['type' => 'object', 'properties' => ['amount' => $number, 'percent' => $number]],
                 'payment' => ['type' => 'object', 'properties' => ['amount' => $number, 'percent' => $number, 'method' => ['type' => 'string', 'enum' => array_keys(OrderPayment::METHODS)]]],
                 'unclear' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]],
@@ -116,6 +118,9 @@ PROMPT;
         $bikeName = $this->text($bike['description'] ?? null, 120);
         $payment = is_array($d['payment'] ?? null) ? $d['payment'] : [];
         $percent = $this->number($payment['percent'] ?? null);
+        $agreed = is_array($d['agreed_advance'] ?? null) ? $d['agreed_advance'] : [];
+        $agreedAmount = $this->number($agreed['amount'] ?? null);
+        $agreedPercent = $this->number($agreed['percent'] ?? null);
 
         $out = [
             'customer' => $this->customer($this->text($d['customer_name'] ?? null, 255), preg_replace('/\D/', '', (string) $this->text($d['customer_phone'] ?? null, 20))),
@@ -129,6 +134,7 @@ PROMPT;
             'payment_due_date' => $this->date($d['payment_due_date'] ?? null, 'límite de pago', $review),
             'urgent' => ($d['urgent'] ?? false) === true,
             'notes' => $this->text($d['notes'] ?? null, 1000),
+            'agreed' => $agreedAmount !== null || ($agreedPercent !== null && $agreedPercent <= 100) ? ['amount' => $agreedAmount, 'percent' => $agreedAmount === null ? $agreedPercent : null] : null,
             'payment' => ($amount = $this->number($payment['amount'] ?? null)) !== null || ($percent !== null && $percent <= 100) ? [
                 'amount' => $amount, 'percent' => $amount === null ? $percent : null,
                 'method' => array_key_exists((string) ($this->text($payment['method'] ?? null, 20) ?? ''), OrderPayment::METHODS) ? $payment['method'] : null,

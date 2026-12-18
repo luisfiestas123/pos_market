@@ -116,6 +116,7 @@ class OrderPdf
             'lines' => $this->lines($order),
             'total' => (float) $order->total,
             'payments' => $payments->map(fn ($p) => ['label' => 'Pagado el '.$p->created_at->format('d/m/Y').' · '.OrderPayment::METHODS[$p->method->value], 'amount' => (float) $p->amount])->values()->all(),
+            'advance' => $order->advancePending(), 'advancePercent' => $order->advance_percent !== null && (float) $order->paid_amount <= 0 ? ($order->advance_percent + 0).'%' : null,
             'balance' => $order->status === 'quote' ? null : $order->balance(),
             'due' => $order->balance() > 0 ? $order->payment_due_date?->format('d/m/Y') : null,
             'remarks' => array_values(array_filter([

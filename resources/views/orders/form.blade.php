@@ -179,9 +179,9 @@
                 <label x-show="on.notes" x-cloak class="block text-sm">Indicaciones para el taller <span class="text-gray-600">(el cliente también las ve en su PDF; no escribas precios)</span><textarea name="notes" x-model="f.notes" :disabled="!on.notes" rows="2" maxlength="1000" placeholder="Acabado, con o sin base…" class="mt-1 w-full rounded-lg border-gray-300 text-base"></textarea></label>
             </section>
 
-            @unless ($order->exists)
+            @if ((float) $order->paid_amount <= 0)
                 <section class="rounded-xl bg-white p-4 shadow">
-                    <h3 class="font-semibold">Adelanto <span class="text-sm font-normal text-gray-500">(o elige solo el medio, si paga todo)</span></h3>
+                    <h3 class="font-semibold">Adelanto que acordaste con el cliente</h3>
                     <div class="mt-2 flex flex-wrap gap-2">
                         <template x-for="p in percents" :key="p">
                             <button type="button" @click="usePercent(p)" :disabled="!total" :aria-pressed="!other && +percent === p" :class="!other && +percent === p ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-lg border px-4 py-3 disabled:opacity-50" x-text="p + '%' + (p === percents[0] ? ' (habitual)' : '')"></button>
@@ -193,17 +193,28 @@
                     <div x-show="other" x-cloak class="mt-3 rounded-lg bg-gray-50 p-3">
                         <label class="flex items-center gap-2">Porcentaje
                             <input type="number" inputmode="decimal" step="any" x-ref="percent" :value="percent" @input="percent = $event.target.value; applyPercent()" class="w-24 rounded-lg border-gray-300 py-3 text-center text-lg"> %</label>
-                        @if ($canPrice)
+                        @if ($canPrice && ! $order->exists)
                             <label class="mt-3 flex items-center gap-2"><input type="checkbox" name="save_percent" value="1" x-model="savePercent" :disabled="!other" class="h-5 w-5 rounded border-gray-400">Usar siempre este porcentaje desde ahora</label>
                         @endif
                     </div>
-                    <div class="mt-3 grid grid-cols-2 gap-2">
+                    <div class="mt-3">
                         <label class="text-sm">Monto S/<input type="number" inputmode="decimal" step="0.01" min="0" name="advance" x-model="advance" @input="if (!other) percent = ''" class="mt-1 w-full rounded-lg border-gray-300 text-lg"></label>
-                        <label class="text-sm">Medio<select name="advance_method" x-model="f.method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach (\App\Models\OrderPayment::METHODS as $k => $v)<option value="{{ $k }}" >{{ $v }}</option>@endforeach</select></label>
                     </div>
-                    <p class="mt-2 text-sm text-gray-600" x-show="total > 0" x-text="'Saldo: S/ ' + Math.max(0, total - (parseFloat(advance) || 0)).toFixed(2)"></p>
+                    <p class="mt-2 text-sm text-gray-600" x-show="total > 0" x-text="'Quedará por pagar: S/ ' + Math.max(0, total - (parseFloat(advance) || 0)).toFixed(2)"></p>
+                    @unless ($order->exists)
+                        <div class="mt-4 border-t pt-3">
+                            <p class="mb-2 font-semibold">¿Ya te pagó?</p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" @click="paid = false" :aria-pressed="!paid" :class="!paid ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-lg border py-3">Todavía no</button>
+                                <button type="button" @click="paid = true" :aria-pressed="paid" :class="paid ? 'border-ink bg-ink text-white' : 'border-gray-300 bg-white'" class="rounded-lg border py-3">Sí, ya pagó</button>
+                            </div>
+                            <input type="hidden" name="advance_pending" value="1" :disabled="paid">
+                            <p x-show="!paid" class="mt-2 text-sm text-gray-600">No entra a la caja. Después de guardar podrás enviarle las cuentas por WhatsApp con este monto.</p>
+                            <label class="mt-3 block text-sm">Por dónde paga <span class="text-gray-600">(también si paga todo y se lo lleva)</span><select name="advance_method" x-model="f.method" class="mt-1 w-full rounded-lg border-gray-300 text-lg">@foreach ($payOptions as $o)<option value="{{ $o['value'] }}">{{ $o['label'] }}</option>@endforeach</select></label>
+                        </div>
+                    @endunless
                 </section>
-            @endunless
+            @endif
 
             <p x-show="error" x-cloak class="rounded-lg bg-red-100 px-4 py-3 text-red-800" x-text="error"></p>
             <div class="grid gap-2 sm:grid-cols-2">
@@ -225,15 +236,15 @@
             return {
                 rows: @js($rows), works: @js(['names' => $works['names'], 'prices' => (object) $works['prices']]), serviceId: @js($serviceId), bike: @js($bike), seq: 1000, customer: @js($customer), canPrice: @js($canPrice),
                 isNew: @js(filled(old('new_customer_name'))), newName: @js(old('new_customer_name', '')), newPhone: @js(old('new_customer_phone', '')),
-                custQ: '', custResults: [], q: '', results: [], message: '', error: '', busy: false, advance: @js(old('advance', '')),
+                custQ: '', custResults: [], q: '', results: [], message: '', error: '', busy: false, advance: @js(old('advance', $order->advance_agreed) ?? ''), paid: @js(session()->hasOldInput() && ! old('advance_pending')), payOptions: @js($payOptions),
                 f: {
                     date: @js(old('promised_date', $order->promised_date?->toDateString()) ?? ''), due: @js(old('payment_due_date', $order->payment_due_date?->toDateString()) ?? ''),
-                    ship: @js(old('ship_to', $order->ship_to) ?? ''), notes: @js(old('notes', $order->notes) ?? ''), method: @js(old('advance_method') ?? 'yape'),
+                    ship: @js(old('ship_to', $order->ship_to) ?? ''), notes: @js(old('notes', $order->notes) ?? ''), method: @js(old('advance_account_id') ? 'acc:'.old('advance_account_id') : (old('advance_method') ?? $payDefault)),
                     urgent: @js(session()->hasOldInput() ? (bool) old('is_urgent') : (bool) $order->is_urgent),
                 },
                 on: { ship: false, credit: false, notes: false }, fullService: @js(array_values(config('casamarket.order_full_service'))),
                 ai: { text: '', busy: false, error: '', done: false, review: [], listening: false, canDictate: false }, custOptions: [], pending: [], target: null, voice: null,
-                percents: @js($percents), percent: @js(old('advance_percent', '')), other: false, savePercent: @js((bool) old('save_percent')),
+                percents: @js($percents), percent: @js(old('advance_percent', $order->advance_percent === null ? '' : $order->advance_percent + 0) ?? ''), other: false, savePercent: @js((bool) old('save_percent')),
 
                 init() {
                     this.on = { ship: !!this.f.ship, credit: !!this.f.due, notes: !!this.f.notes };
@@ -303,11 +314,20 @@
                     if (d.notes) { this.f.notes = [this.f.notes, d.notes].filter(Boolean).join('\n').slice(0, 1000); this.on.notes = true; }
                     if (d.urgent) this.f.urgent = true;
                     if (d.payment) {
-                        if (d.payment.method) this.f.method = d.payment.method;
-                        if (d.payment.amount) { this.other = false; this.percent = ''; this.advance = d.payment.amount.toFixed(2); review.push(`Adelanto de S/ ${this.advance}: se registrará como dinero recibido. Comprueba que ya te pagó.`); }
-                        else { this.percent = d.payment.percent; this.other = !this.percents.includes(+this.percent); this.applyPercent(); review.push(`Adelanto del ${this.percent}%: se registrará como dinero recibido. Comprueba que ya te pagó.`); }
+                        const way = this.payOptions.find(o => o.method === d.payment.method);
+                        if (way) this.f.method = way.value;
+                        this.paid = true;
+                        review.push(`Adelanto de ${this.setAdvance(d.payment)}: se registrará como dinero recibido. Comprueba que ya te pagó y a qué cuenta.`);
+                    } else if (d.agreed) {
+                        this.paid = false;
+                        review.push(`Adelanto acordado de ${this.setAdvance(d.agreed)}, todavía sin pagar.`);
                     }
                     this.ai.review = review; this.ai.done = true;
+                },
+                setAdvance(a) {
+                    if (a.amount) { this.other = false; this.percent = ''; this.advance = a.amount.toFixed(2); return `S/ ${this.advance}`; }
+                    this.percent = a.percent; this.other = !this.percents.includes(+a.percent); this.applyPercent();
+                    return `${a.percent}%`;
                 },
                 putWorks(r, works) {
                     works.forEach(x => {
@@ -420,7 +440,7 @@
                     const short = this.$refs.mode.value === 'complete' && this.rows.find(r => r.track !== false && r.stock < +r.qty);
                     if (short) return stop(`Solo hay ${short.stock} de «${short.name}». Regístralo en Entrada al almacén o toca «Confirmar pedido».`);
                     if (this.other && (this.savePercent || this.percent !== '') && !(+this.percent >= 1 && +this.percent <= 100)) return stop('El porcentaje de adelanto debe estar entre 1 y 100.');
-                    if (this.$refs.mode.value === 'confirm' && (parseFloat(this.advance) || 0) > this.total) return stop('El adelanto no puede ser mayor que el total.');
+                    if (this.$refs.mode.value !== 'complete' && (parseFloat(this.advance) || 0) > this.total) return stop('El adelanto no puede ser mayor que el total.');
                     this.error = ''; this.busy = true;
                 },
             };

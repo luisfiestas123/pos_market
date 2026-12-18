@@ -82,6 +82,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('{order}/status', 'status')->name('status');
             Route::post('{order}/urgent', 'urgent')->name('urgent');
             Route::post('{order}/bike', 'bikeArrived')->name('bike');
+            Route::post('{order}/shipping-data', 'shippingData')->name('shipping-data');
             Route::post('{order}/payments', 'pay')->name('pay')->middleware('throttle:30,1');
             Route::post('{order}/deliver', 'deliver')->name('deliver')->middleware('throttle:30,1');
 
@@ -156,6 +157,15 @@ Route::post('labels/print', [LabelController::class, 'print'])->name('labels.pri
         Route::post('sales/{sale}/confirm-sunat', [SaleController::class, 'confirmSunat'])->name('sales.confirm-sunat');
         Route::get('settings/company', [CompanyController::class, 'edit'])->name('company.edit');
         Route::put('settings/company', [CompanyController::class, 'update'])->name('company.update');
+        // Cuentas para cobrar y mensajes de WhatsApp de los pedidos
+        Route::middleware(\App\Http\Middleware\EnsureFeature::class.':orders_enabled')->prefix('settings/billing')->name('billing.')
+            ->controller(\App\Http\Controllers\BillingSettingsController::class)->group(function () {
+                Route::get('/', 'edit')->name('edit');
+                Route::put('messages', 'messages')->name('messages');
+                Route::post('accounts', 'store')->name('accounts.store')->middleware('throttle:30,1');
+                Route::put('accounts/{account}', 'update')->name('accounts.update')->middleware('throttle:30,1');
+                Route::delete('accounts/{account}', 'destroy')->name('accounts.destroy');
+            });
         Route::get('settings/reset', [SystemResetController::class, 'edit'])->name('system.reset.edit');
 Route::post('settings/reset', [SystemResetController::class, 'reset'])->name('system.reset')->middleware('throttle:5,1');
 Route::get('settings/printer', [PrinterSettingsController::class, 'edit'])->name('printer.edit');

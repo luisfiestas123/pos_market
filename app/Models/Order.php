@@ -18,11 +18,12 @@ class Order extends Model
 
     protected $fillable = [
         'branch_id', 'user_id', 'customer_id', 'status', 'total', 'owed_total', 'paid_amount',
-        'promised_date', 'payment_due_date', 'notes', 'is_urgent', 'bike', 'bike_plate', 'bike_notes', 'bike_arrived_on', 'ship_to', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
+        'promised_date', 'payment_due_date', 'notes', 'is_urgent', 'bike', 'bike_plate', 'bike_notes', 'bike_arrived_on', 'ship_to', 'ship_code', 'advance_agreed', 'advance_percent', 'confirmed_at', 'delivered_at', 'cancelled_at', 'cancel_reason',
     ];
 
     protected $casts = [
         'is_urgent' => 'boolean',
+        'advance_agreed' => 'decimal:2', 'advance_percent' => 'decimal:2',
         'total' => 'decimal:2', 'owed_total' => 'decimal:2', 'paid_amount' => 'decimal:2',
         'bike_arrived_on' => 'date', 'promised_date' => 'date', 'payment_due_date' => 'date',
         'confirmed_at' => 'datetime', 'delivered_at' => 'datetime', 'cancelled_at' => 'datetime',
@@ -93,6 +94,12 @@ class Order extends Model
         return $this->isActive() && $this->promised_date !== null && $this->promised_date->lt(today());
     }
 
+    /** Parte del adelanto acordado que el cliente todavía no paga. */
+    public function advancePending(): float
+    {
+        return $this->status === 'quote' || $this->isActive() ? max(0.0, round((float) $this->advance_agreed - (float) $this->paid_amount, 2)) : 0.0;
+    }
+
     /** Lo que falta cobrar. */
     public function balance(): float
     {
@@ -116,27 +123,9 @@ class Order extends Model
         return $this->isDebt() && $this->payment_due_date !== null && $this->payment_due_date->lt(today());
     }
 
-    /** Abre WhatsApp con un mensaje ya escrito; la persona lo revisa y lo envía. */
+    /** Recordatorio de deuda o resumen del pedido, según cómo va. */
     public function whatsappUrl(): string
     {
-        $money = fn ($v) => 'S/ '.number_format((float) $v, 2);
-        $name = trim(explode(' ', trim($this->customer->name))[0]);
-        $lines = $this->items->map(fn (OrderItem $i) => '- '.($i->quantity + 0)." x {$i->fullDescription()}: ".$money(round($i->quantity * $i->unit_price, 2)))->implode("\n");
-        $due = $this->payment_due_date ? ' Fecha límite: '.$this->payment_due_date->format('d/m/Y').'.' : '';
-        $promised = $this->promised_date ? "\nEntrega: ".$this->promised_date->format('d/m/Y') : '';
-
-        $text = match (true) {
-            $this->status === 'quote' => "Hola {$name}, te envío la cotización {$this->number}:\n{$lines}\nTotal: {$money($this->total)}{$promised}",
-            $this->isDebt() => "Hola {$name}, te recuerdo el saldo pendiente de {$money($this->balance())} del pedido {$this->number}.{$due}",
-            $this->status === 'ready' => "Hola {$name}, tu pedido {$this->number} ya está listo.\n{$lines}".($this->balance() > 0 ? "\nSaldo por pagar: {$money($this->balance())}" : ''),
-            default => "Hola {$name}, este es tu pedido {$this->number}:\n{$lines}\nTotal: {$money($this->total)}\nPagado: {$money($this->paid_amount)}\nSaldo: {$money($this->balance())}{$promised}",
-        };
-
-        $phone = preg_replace('/\D/', '', (string) $this->customer->phone);
-        if (strlen($phone) === 9) {
-            $phone = '51'.$phone; // celular de Perú sin código de país
-        }
-
-        return 'https://wa.me/'.(strlen($phone) >= 10 ? $phone : '').'?text='.rawurlencode($text);
+        return app(\App\Services\OrderMessages::class)->url($this, $this->isDebt() ? 'debt' : 'order');
     }
 }

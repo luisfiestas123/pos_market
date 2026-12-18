@@ -47,6 +47,7 @@
         <table class="sum">
             <tr class="total"><td class="r">TOTAL:</td><td class="r money" style="width:170pt;">S/ {{ number_format($total, 2) }}</td></tr>
             @foreach ($payments as $p)<tr><td class="r">{{ $p['label'] }}</td><td class="r">- S/ {{ number_format($p['amount'], 2) }}</td></tr>@endforeach
+            @if ($advance > 0)<tr><td class="r">ADELANTO PARA SEPARAR{{ $advancePercent ? ' ('.$advancePercent.')' : '' }}</td><td class="r">S/ {{ number_format($advance, 2) }}</td></tr>@endif
             @if ($balance !== null)<tr><td class="r" style="border-bottom:2pt solid #111;">{{ $balance > 0 ? 'SALDO POR PAGAR'.($due ? ' (hasta el '.$due.')' : '') : 'SALDO' }}</td><td class="r" style="border-bottom:2pt solid #111;">{{ $balance > 0 ? 'S/ '.number_format($balance, 2) : 'PAGADO' }}</td></tr>@endif
         </table>
         @if ($cancelled)<p style="font-size:18pt; font-weight:bold; color:#b00000; margin:8pt 0 0;">CANCELADO</p>@endif

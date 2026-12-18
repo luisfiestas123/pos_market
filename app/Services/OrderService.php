@@ -28,12 +28,17 @@ class OrderService
     {
         return DB::transaction(function () use ($data, $user) {
             $confirm = $data['mode'] === 'confirm';
-            $advance = $confirm ? round((float) ($data['advance'] ?? 0), 2) : 0.0;
+            // El adelanto se acuerda primero; solo entra a la caja si el cliente ya lo pagó
+            $agreed = round((float) ($data['advance'] ?? 0), 2);
+            $advance = $confirm && empty($data['advance_pending']) ? $agreed : 0.0;
             $session = $advance > 0 ? $this->requireSession($user) : null;
 
             $customer = $this->resolveCustomer($data);
             $items = $this->priceItems($data['items'], $customer, $user);
             $total = $this->total($items);
+            if ($agreed > $total) {
+                throw new SaleException('El adelanto no puede ser mayor que el total.');
+            }
 
             $order = Order::create([
                 'branch_id' => $user->branch_id, 'user_id' => $user->id, 'customer_id' => $customer->id,
@@ -41,11 +46,11 @@ class OrderService
                 'total' => $total, 'owed_total' => $confirm ? $total : 0,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
                 'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
-            ] + $this->bikeData($data));
+            ] + $this->agreedData($agreed, $total, $data) + $this->bikeData($data));
             $order->items()->createMany($items);
 
             if ($session) {
-                $this->storePayment($order, $session, $data['advance_method'] ?? 'cash', $advance, $data['advance_reference'] ?? null, $user);
+                $this->storePayment($order, $session, $data['advance_method'] ?? 'cash', $advance, $data['advance_reference'] ?? null, $user, $data['advance_account_id'] ?? null);
             }
 
             return $order;
@@ -137,7 +142,7 @@ class OrderService
             $order = $this->create(['mode' => 'confirm', 'advance' => 0] + $data, $user)->load('items');
             $this->deliver(
                 $order, $order->items->pluck('quantity', 'id')->all(),
-                ['method' => $data['advance_method'] ?? 'cash', 'amount' => (float) $order->total, 'reference' => $data['advance_reference'] ?? null],
+                ['method' => $data['advance_method'] ?? 'cash', 'amount' => (float) $order->total, 'reference' => $data['advance_reference'] ?? null, 'account' => $data['advance_account_id'] ?? null],
                 null, $user,
             );
 
@@ -170,20 +175,27 @@ class OrderService
                 'customer_id' => $customer->id, 'total' => $total, 'owed_total' => $order->status === 'quote' ? 0 : $total,
                 'promised_date' => $data['promised_date'] ?? null, 'payment_due_date' => $data['payment_due_date'] ?? null,
                 'notes' => $data['notes'] ?? null, 'is_urgent' => (bool) ($data['is_urgent'] ?? false),
-            ] + $this->bikeData($data, $order));
+            ] + $this->bikeData($data, $order)
+                // Mientras no haya pagado nada, el adelanto acordado se puede cambiar
+                + (array_key_exists('advance', $data) && (float) $order->paid_amount <= 0 ? $this->agreedData(min($total, round((float) $data['advance'], 2)), $total, $data) : []));
 
             return $order;
         });
     }
 
-    public function confirm(Order $order): void
+    /** Confirma la cotización y, si el cliente ya pagó, registra ese pago en el mismo paso. */
+    public function confirm(Order $order, ?array $payment = null, ?User $user = null): void
     {
-        DB::transaction(function () use ($order) {
+        DB::transaction(function () use ($order, $payment, $user) {
+            $session = $payment ? $this->requireSession($user) : null;
             $order = $this->lock($order);
             if ($order->status !== 'quote') {
                 throw new SaleException('Este pedido ya estaba confirmado.');
             }
             $order->update(['status' => 'confirmed', 'confirmed_at' => now(), 'owed_total' => $order->total]);
+            if ($session) {
+                $this->storePayment($order, $session, $payment['method'], (float) $payment['amount'], $payment['reference'] ?? null, $user, $payment['account'] ?? null);
+            }
         });
     }
 
@@ -199,11 +211,11 @@ class OrderService
         });
     }
 
-    public function pay(Order $order, string $method, float $amount, ?string $reference, User $user): void
+    public function pay(Order $order, string $method, float $amount, ?string $reference, User $user, ?int $account = null): void
     {
-        DB::transaction(function () use ($order, $method, $amount, $reference, $user) {
+        DB::transaction(function () use ($order, $method, $amount, $reference, $user, $account) {
             $session = $this->requireSession($user);
-            $this->storePayment($this->lock($order), $session, $method, $amount, $reference, $user);
+            $this->storePayment($this->lock($order), $session, $method, $amount, $reference, $user, $account);
         });
     }
 
@@ -261,7 +273,7 @@ class OrderService
             }
 
             if ($payment) {
-                $this->storePayment($order, $session, $payment['method'], (float) $payment['amount'], $payment['reference'] ?? null, $user);
+                $this->storePayment($order, $session, $payment['method'], (float) $payment['amount'], $payment['reference'] ?? null, $user, $payment['account'] ?? null);
             }
 
             $sale = $this->sales->createFromOrder($order, $lines, $user, $session);
@@ -318,7 +330,7 @@ class OrderService
         return $this->cash->lockCurrentFor($user, true) ?? throw new SaleException('Abre tu caja para registrar el pago.');
     }
 
-    private function storePayment(Order $order, CashSession $session, string $method, float $amount, ?string $reference, User $user): void
+    private function storePayment(Order $order, CashSession $session, string $method, float $amount, ?string $reference, User $user, ?int $account = null): void
     {
         $amount = round($amount, 2);
         if ($order->status === 'quote') {
@@ -332,7 +344,7 @@ class OrderService
         }
 
         $order->payments()->create([
-            'cash_session_id' => $session->id, 'user_id' => $user->id, 'method' => $method, 'amount' => $amount, 'reference' => $reference,
+            'cash_session_id' => $session->id, 'user_id' => $user->id, 'method' => $method, 'payment_account_id' => $account, 'amount' => $amount, 'reference' => $reference,
         ]);
         $this->refreshPaid($order);
     }
@@ -340,6 +352,17 @@ class OrderService
     private function refreshPaid(Order $order): void
     {
         $order->update(['paid_amount' => round((float) OrderPayment::valid()->where('order_id', $order->id)->sum('amount'), 2)]);
+    }
+
+    /** El porcentaje se guarda solo si de verdad corresponde al monto, para no decirle otra cosa al cliente. */
+    private function agreedData(float $agreed, float $total, array $data): array
+    {
+        $percent = round((float) ($data['advance_percent'] ?? 0), 2);
+
+        return [
+            'advance_agreed' => $agreed > 0 ? $agreed : null,
+            'advance_percent' => $agreed > 0 && $percent > 0 && abs($total * $percent / 100 - $agreed) < 0.02 ? $percent : null,
+        ];
     }
 
     private function bikeData(array $data, ?Order $order = null): array

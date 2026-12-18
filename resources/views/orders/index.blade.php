@@ -50,7 +50,7 @@
                     <a href="{{ route('orders.show', $o) }}" class="block rounded-xl bg-white p-4 shadow hover:bg-gray-50">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="truncate font-semibold">@if ($o->is_urgent && ($o->isActive() || $o->status === 'quote'))<span class="mr-1 rounded-full bg-red-700 px-2 py-0.5 text-xs font-medium text-white">Urgente</span>@endif{{ $o->customer->name }}@if ($o->hasBikeHere())<span class="ml-2 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium">Moto en taller</span>@endif</p>
+                                <p class="truncate font-semibold">@if ($o->is_urgent && ($o->isActive() || $o->status === 'quote'))<span class="mr-1 rounded-full bg-red-700 px-2 py-0.5 text-xs font-medium text-white">Urgente</span>@endif{{ $o->customer->name }}@if ($o->hasBikeHere())<span class="ml-2 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium">Moto en taller</span>@endif @if ($o->isActive() && $o->advancePending() > 0)<span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Falta adelanto</span>@endif</p>
                                 <p class="text-sm text-gray-600">{{ $o->number }} · {{ $o->items->take(2)->map(fn ($i) => ($i->quantity + 0).' '.$i->fullDescription())->implode(', ') }}{{ $o->items->count() > 2 ? ' y '.($o->items->count() - 2).' más' : '' }}</p>
                             </div>
                             <span class="flex-none rounded-full px-2 py-1 text-xs font-medium {{ $badge[$o->status] }}">{{ $o->status_label }}</span>
