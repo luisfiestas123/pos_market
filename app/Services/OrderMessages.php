@@ -63,12 +63,17 @@ class OrderMessages
     /** Abre WhatsApp con el mensaje escrito; la persona lo revisa y lo envía. */
     public function url(Order $order, string $key, ?PaymentAccount $only = null): string
     {
-        $phone = preg_replace('/\D/', '', (string) $order->customer->phone);
+        return $this->link($order->customer->phone, $this->text($order, $key, $only));
+    }
+
+    public function link(?string $phone, string $text): string
+    {
+        $phone = preg_replace('/\D/', '', (string) $phone);
         if (strlen($phone) === 9) {
             $phone = '51'.$phone; // celular de Perú sin código de país
         }
 
-        return 'https://wa.me/'.(strlen($phone) >= 10 ? $phone : '').'?text='.rawurlencode($this->text($order, $key, $only));
+        return 'https://wa.me/'.(strlen($phone) >= 10 ? $phone : '').'?text='.rawurlencode($text);
     }
 
     /**

@@ -60,6 +60,12 @@ class Order extends Model
         return $this->hasMany(Sale::class)->orderBy('id');
     }
 
+    /** Motos o piezas que el cliente dejó por este pedido (sin las anuladas). */
+    public function intakes(): HasMany
+    {
+        return $this->hasMany(WorkshopIntake::class)->where('status', '!=', 'voided')->orderBy('id');
+    }
+
     public function getNumberAttribute(): string
     {
         return sprintf('P-%06d', $this->id);

@@ -94,6 +94,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
             });
         });
 
+    // ---- Motos y piezas que dejan los clientes: ingreso, hoja para el taller y revisión de salida ----
+    Route::middleware(\App\Http\Middleware\EnsureFeature::class.':orders_enabled')->prefix('intakes')->name('intakes.')
+        ->controller(\App\Http\Controllers\WorkshopIntakeController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('create', 'create')->name('create');
+            Route::post('/', 'store')->name('store')->middleware('throttle:30,1');
+            Route::get('{intake}', 'show')->name('show');
+            Route::get('{intake}/pdf', 'pdf')->name('pdf');
+            Route::get('{intake}/photos/{n}', 'photo')->name('photo')->whereNumber('n');
+            Route::post('{intake}/photos', 'addPhotos')->name('photos')->middleware('throttle:30,1');
+            Route::post('{intake}/items', 'addItem')->name('items')->middleware('throttle:60,1');
+            Route::post('{intake}/review', 'review')->name('review');
+            Route::post('{intake}/link', 'link')->name('link');
+            Route::post('{intake}/void', 'void')->name('void')->middleware('role:admin,manager');
+        });
+
     // ---- Solo administrador y encargado ----
     Route::middleware('role:admin,manager')->group(function () {
         Route::post('sales/{sale}/credit-notes', [CreditNoteController::class, 'store'])->name('credit-notes.store')->middleware('throttle:20,1');

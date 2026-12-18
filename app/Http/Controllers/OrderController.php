@@ -216,7 +216,7 @@ class OrderController extends Controller
     public function show(Request $request, Order $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load(['customer', 'user', 'items.product.stocks' => fn ($q) => $q->where('branch_id', $order->branch_id), 'payments.user', 'payments.account', 'sales.user', 'branch.company']);
+        $order->load(['customer', 'user', 'items.product.stocks' => fn ($q) => $q->where('branch_id', $order->branch_id), 'payments.user', 'payments.account', 'sales.user', 'branch.company', 'intakes.items']);
         $company = $order->branch->company_id;
 
         return view('orders.show', [
@@ -358,6 +358,10 @@ class OrderController extends Controller
     public function deliver(Request $request, Order $order): RedirectResponse
     {
         $this->authorizeOrder($request, $order);
+        $inside = $order->intakes()->where('status', 'inside')->first();
+        if ($inside && ! ($request->boolean('skip_intake') && $request->user()->role->value !== 'cashier')) {
+            return back()->withInput()->withErrors("Antes de entregar, revisa la salida de lo que dejó el cliente (ingreso {$inside->number}).");
+        }
         $account = $this->splitAccount($request);
         $data = $request->validate([
             'token' => ['required', 'uuid'],

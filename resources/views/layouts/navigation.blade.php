@@ -7,7 +7,7 @@
         ['sales.index', 'Historial de ventas'], ['cash.index', 'Caja'], ['customers.index', 'Clientes'],
     ]];
     if (config('casamarket.orders_enabled')) {
-        array_unshift($menu['Ventas'], ['orders.index', 'Pedidos']);
+        array_unshift($menu['Ventas'], ['orders.index', 'Pedidos'], ['intakes.index', 'Ingreso al taller']);
     }
     if (in_array($role, ['admin', 'manager'])) {
         $menu['Inventario'] = [
@@ -43,7 +43,7 @@
         }
         $pick = fn (array $routes) => collect($routes)->filter(fn ($r) => $all->has($r))->map(fn ($r) => $all[$r])->values()->all();
         $menu = array_filter([
-            'Ventas' => $pick(['orders.index', 'pos.index', 'customers.index', 'sales.index']),
+            'Ventas' => $pick(['orders.index', 'intakes.index', 'pos.index', 'customers.index', 'sales.index']),
             'Almacén' => $pick(['products.index', 'production.index', 'inventory.index', 'labels.index']),
             'Dinero' => $pick(['cash.index', 'accounts.index', 'assistant.index']),
             'Compras y reportes' => $pick(['purchases.index', 'suppliers.index', 'reports.sales']),
@@ -62,6 +62,7 @@
         'design.edit' => '<path d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z"/>',
         'accounts.index' => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
         'orders.index' => '<path d="M9 4h6v3H9zM15 5h3a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h3M9 12h6M9 16h4"/>',
+        'intakes.index' => '<path d="M5 4h14v16H5zM8 9l1.5 1.5L12 8M14 9h3M8 15l1.5 1.5L12 14M14 15h3"/>',
         'sales.index' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6"/>',
         'cash.index' => '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
         'customers.index' => '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 010 7M18 14c2.5.6 4 2.5 4 6"/>',

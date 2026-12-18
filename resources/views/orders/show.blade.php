@@ -43,10 +43,13 @@
                 @if ($order->isActive() || $order->status === 'quote')
                     <form method="POST" action="{{ route('orders.urgent', $order) }}">@csrf<button class="rounded-lg border px-4 py-2 {{ $order->is_urgent ? 'border-red-700 bg-red-700 text-white' : 'border-red-700 text-red-700' }}">{{ $order->is_urgent ? 'Urgente ✓' : 'Marcar urgente' }}</button></form>
                 @endif
-                @if ($order->isActive() && $order->bike && ! $order->bike_arrived_on)<form method="POST" action="{{ route('orders.bike', $order) }}">@csrf<button class="rounded-lg bg-ink px-4 py-2 text-white">La moto ya llegó</button></form>@endif
+                @if (($order->isActive() || $order->status === 'quote') && $order->intakes->isEmpty())<a href="{{ route('intakes.create', ['order' => $order->id]) }}" class="rounded-lg border px-4 py-2 {{ $order->bike ? 'border-ink bg-ink text-white' : 'border-gray-300' }}">Registrar ingreso al taller</a>@endif
+                @if ($order->isActive() && $order->bike && ! $order->bike_arrived_on)<form method="POST" action="{{ route('orders.bike', $order) }}">@csrf<button class="rounded-lg border border-gray-300 px-4 py-2">La moto ya llegó (sin lista)</button></form>@endif
                 @if ($canManage && $editable)<a href="{{ route('orders.edit', $order) }}" class="rounded-lg border border-gray-300 px-4 py-2">Cambiar</a>@endif
             </div>
         </section>
+
+        @include('orders.partials.intakes')
 
         @if ($messages)
             {{-- Mensajes ya escritos: abren WhatsApp y la persona los envía --}}
@@ -109,6 +112,7 @@
                 @csrf <input type="hidden" name="token" value="{{ $token }}">
                 @foreach ($order->items as $i)<input type="hidden" name="quantities[{{ $i->id }}]" value="{{ $i->pending() }}">@endforeach
                 <input type="hidden" name="amount" value="{{ number_format($order->balance(), 2, '.', '') }}">
+                @include('orders.partials.intake-check')
                 @if ($order->balance() > 0)
                     <label class="mb-2 flex items-center justify-between gap-2">Paga con<select name="method" class="rounded-lg border-gray-300 text-lg">@include('orders.partials.pay-options', ['options' => $payOptions, 'selected' => $payDefault['balance']])</select></label>
                 @endif
@@ -155,6 +159,7 @@
                                 <label class="block text-sm">Si queda debiendo, fecha límite de pago<input type="date" name="payment_due_date" value="{{ old('payment_due_date', $order->payment_due_date?->toDateString()) }}" class="mt-1 w-full rounded-lg border-gray-300"></label>
                             @endif
                         @endif
+                        @include('orders.partials.intake-check')
                         <p class="text-xs text-gray-600">Pon 0 en lo que todavía no entregas. Se descuenta del stock.</p>
                         <div class="flex gap-2">
                             <button :disabled="busy" class="flex-1 rounded-xl bg-green-600 py-3 font-semibold text-white disabled:opacity-50">Registrar entrega</button>

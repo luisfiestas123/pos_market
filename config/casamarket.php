@@ -24,6 +24,9 @@ return [
     // Cotizaciones, pedidos con adelanto y cuentas por cobrar. Si no se indica, se activa junto con la producción
     'orders_enabled' => env('ORDERS_ENABLED', env('PRODUCTION_ENABLED', false)),
 
+    // Lo que se pregunta siempre al recibir una moto: Nombre|cantidad, separados por comas
+    'bike_checklist' => array_filter(array_map('trim', explode(',', (string) env('BIKE_CHECKLIST', 'Llaves|1,Espejos|2,Direccionales delanteras|2,Direccionales traseras|2,Faro delantero|1,Faro trasero|1,Placa|1,Parabrisas|1,Asiento|1,Tapas laterales|2,Guardafango delantero|1,Palancas de freno y embrague|2,Tapa del tanque|1,Batería|1,Herramientas|1,Tarjeta de propiedad|1')))),
+
     // Trabajos que se agregan a una pieza del pedido. Los que se escriban a mano también quedan como botón
     'order_extras' => array_filter(array_map('trim', explode(',', (string) env('ORDER_EXTRAS', 'Pintado,Stickers,Instalación,Envío')))),
 

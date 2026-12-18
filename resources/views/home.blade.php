@@ -23,6 +23,7 @@
             @if (config('casamarket.orders_enabled'))
                 <a href="{{ route('orders.index') }}" class="rounded-2xl bg-white p-5 text-center shadow"><span class="block text-xl font-bold">Pedidos ({{ $active }})</span><span class="text-sm text-gray-600">{{ $forToday > 0 ? $forToday.' para entregar hoy' : 'Ninguno para hoy' }}</span></a>
                 <a href="{{ route('orders.index', ['tab' => 'receivable']) }}" class="rounded-2xl bg-white p-5 text-center shadow"><span class="block text-xl font-bold">Me deben</span><span class="text-sm {{ $overdue > 0 ? 'font-semibold text-red-700' : 'text-gray-600' }}">{{ $money($owed) }}{{ $overdue > 0 ? ' · '.$overdue.' vencido'.($overdue === 1 ? '' : 's') : '' }}</span></a>
+                <a href="{{ route('intakes.index') }}" class="col-span-2 rounded-2xl bg-white p-5 text-center shadow"><span class="block text-xl font-bold">Ingreso al taller{{ $inside > 0 ? " ({$inside})" : '' }}</span><span class="text-sm text-gray-600">Motos y piezas de clientes</span></a>
             @endif
         </div>
 
