@@ -23,6 +23,7 @@
                 @if (config('casamarket.parts_catalog'))
                     <a href="{{ route('products.model.create') }}" class="rounded bg-green-600 px-4 py-2 text-white">Nuevo producto</a>
                     <a href="{{ route('products.create') }}" class="rounded border border-gray-300 bg-white px-4 py-2">Formulario completo</a>
+                    <a href="{{ route('products.import') }}" class="rounded border border-gray-300 bg-white px-4 py-2">Subir desde Excel</a>
                 @else
                     <a href="{{ route('products.create') }}" class="rounded bg-indigo-600 px-4 py-2 text-white">Nuevo producto</a>
                 @endif

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProductModelRequest;
-use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductFitment;
 use App\Services\InternalBarcode;
 use App\Services\ProductModelService;
+use App\Services\ProductSuggestions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,17 +15,17 @@ use Illuminate\View\View;
 
 class ProductModelController extends Controller
 {
-    public function create(Request $request): View
+    public function create(Request $request, ProductSuggestions $suggestions): View
     {
         abort_unless(config('casamarket.parts_catalog'), 404);
 
         $text = fn (string $key, $default = '') => is_scalar($v = $request->old($key, $default)) ? (string) $v : '';
 
         return view('products.model', [
-            'types' => $this->types(),
-            'motos' => $this->motorcycles(),
+            'types' => $suggestions->types(),
+            'motos' => $suggestions->motorcycles(),
             'years' => $this->years(),
-            'colorNames' => $this->colors(),
+            'colorNames' => $suggestions->colors(),
             'initial' => [
                 'origin' => $text('origin', $request->query('origin') === 'bought' ? 'bought' : 'made'),
                 'type' => $text('type_name'), 'name' => $text('origin') === 'bought' ? $text('name') : '', 'detail' => $text('detail'),
@@ -37,35 +37,6 @@ class ProductModelController extends Controller
         ]);
     }
 
-    /** Primero lo que ya usa el negocio (lo más usado adelante) y después las sugerencias que falten. */
-    private function types(): array
-    {
-        $used = Category::active()->has('products')->withCount('products')->orderByDesc('products_count')->limit(30)->pluck('name')->reject(fn ($n) => $n === 'General');
-        $hidden = Category::where('is_active', false)->pluck('name');
-
-        return $this->withSuggestions($used, collect(config('casamarket.part_types'))->diff($hidden));
-    }
-
-    private function colors(): array
-    {
-        $used = Product::whereNotNull('color')->where('color', '!=', '')->selectRaw('color, COUNT(*) as n')->groupBy('color')->orderByDesc('n')->limit(20)->pluck('color');
-
-        return $this->withSuggestions($used, collect(['Negro', 'Rojo', 'Azul', 'Blanco', 'Amarillo', 'Verde', 'Naranja', 'Sin pintar']));
-    }
-
-    /** @return array<int,array{brand:string,model:string}> */
-    private function motorcycles(): array
-    {
-        $used = ProductFitment::selectRaw('brand, model, COUNT(*) as n')->groupBy('brand', 'model')->orderByDesc('n')->limit(60)->get()
-            ->map(fn ($f) => $f->brand.'|'.$f->model);
-
-        return array_map(function ($m) {
-            [$brand, $model] = str_contains($m, '|') ? explode('|', $m, 2) : ['', $m];
-
-            return ['brand' => trim($brand), 'model' => trim($model)];
-        }, $this->withSuggestions($used, collect(config('casamarket.moto_models'))));
-    }
-
     /** Años ya usados por cada moto, para elegirlos con un toque. @return array<string,array<int,array{from:?int,to:?int}>> */
     private function years(): array
     {
@@ -75,11 +46,6 @@ class ProductModelController extends Controller
             ->groupBy(fn ($f) => mb_strtolower(trim((string) $f->brand).'|'.trim($f->model)))
             ->map(fn ($rows) => $rows->take(8)->map(fn ($f) => ['from' => $f->year_from, 'to' => $f->year_to])->values()->all())
             ->all();
-    }
-
-    private function withSuggestions($used, $suggested): array
-    {
-        return $used->concat($suggested)->unique(fn ($v) => mb_strtolower((string) $v))->values()->all();
     }
 
     /** Pone un código de barras interno a los productos que todavía no tienen. */

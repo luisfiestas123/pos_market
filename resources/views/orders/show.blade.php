@@ -50,11 +50,26 @@
 
         @if ($messages)
             {{-- Mensajes ya escritos: abren WhatsApp y la persona los envía --}}
-            <section class="rounded-xl bg-white p-4 shadow">
+            <section id="whatsapp" class="scroll-mt-20 rounded-xl bg-white p-4 shadow" x-data="{ pick: @js(request()->string('msg')->toString()) }">
                 <h3 class="mb-2 font-semibold">Enviar por WhatsApp</h3>
                 <div class="grid gap-2 sm:grid-cols-2">
                     @foreach ($messages as $m)
-                        <a href="{{ $m['url'] }}" target="_blank" rel="noopener" class="rounded-xl border border-green-600 px-4 py-3 text-center font-medium {{ $m['main'] ? 'bg-green-600 text-white sm:col-span-2' : 'bg-white text-green-800' }}">{{ $m['label'] }}</a>
+                        @php($look = 'rounded-xl border border-green-600 px-4 py-3 text-center font-medium '.($m['main'] ? 'bg-green-600 text-white sm:col-span-2' : 'bg-white text-green-800'))
+                        @if ($m['choices'])
+                            {{-- Hay varias cuentas: primero se elige a cuál debe pagar el cliente --}}
+                            <button type="button" @click="pick = pick === '{{ $m['key'] }}' ? '' : '{{ $m['key'] }}'" :aria-expanded="pick === '{{ $m['key'] }}'" class="{{ $look }}">{{ $m['label'] }}</button>
+                            <div x-show="pick === '{{ $m['key'] }}'" x-cloak class="space-y-2 rounded-xl bg-gray-50 p-3 sm:col-span-2">
+                                <p class="font-medium">¿A qué cuenta debe pagar?</p>
+                                @foreach ($m['choices'] as $c)
+                                    <a href="{{ $c['url'] }}" target="_blank" rel="noopener" @click="pick = ''" class="block rounded-lg border border-gray-300 bg-white px-4 py-3"><b>{{ $c['label'] }}</b><span class="block text-sm text-gray-600">{{ $c['holder'] }}</span></a>
+                                @endforeach
+                                @if (count(array_filter($m['choices'], fn ($c) => $c['fits'])) !== 1)
+                                    <a href="{{ $m['url'] }}" target="_blank" rel="noopener" @click="pick = ''" class="block py-2 text-center text-sm text-gray-700 underline">Enviar varias para que el cliente elija</a>
+                                @endif
+                            </div>
+                        @else
+                            <a href="{{ $m['url'] }}" target="_blank" rel="noopener" class="{{ $look }}">{{ $m['label'] }}</a>
+                        @endif
                     @endforeach
                 </div>
                 @if (! $order->customer->phone)<p class="mt-2 text-sm text-gray-600">El cliente no tiene celular registrado: WhatsApp te pedirá elegir el contacto.</p>@endif

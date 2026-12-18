@@ -126,6 +126,10 @@ class Order extends Model
     /** Recordatorio de deuda o resumen del pedido, según cómo va. */
     public function whatsappUrl(): string
     {
-        return app(\App\Services\OrderMessages::class)->url($this, $this->isDebt() ? 'debt' : 'order');
+        $messages = app(\App\Services\OrderMessages::class);
+        $key = $this->isDebt() ? 'debt' : 'order';
+
+        // Con varias cuentas, se abre el pedido para elegir a cuál debe pagar
+        return $messages->choices($this, $key) ? route('orders.show', [$this, 'msg' => $key]).'#whatsapp' : $messages->url($this, $key);
     }
 }

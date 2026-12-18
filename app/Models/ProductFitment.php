@@ -34,6 +34,15 @@ class ProductFitment extends Model
         };
     }
 
+    /** Motos para el nombre: «Bross 125 2018–2022», «Bross desde 2018» o «Bross/NXR». Los años van si son los mismos para todas. */
+    public static function summary(array $fitments): string
+    {
+        $models = implode('/', array_unique(array_filter(array_column($fitments, 'model'))));
+        $years = array_unique(array_map(fn ($f) => self::years($f['year_from'], $f['year_to']), $fitments));
+
+        return trim($models.' '.(count($years) === 1 ? reset($years) : ''));
+    }
+
     /** Texto para el buscador: escribe todos los años del rango, así «bross 2020» encuentra «Bross 2018–2022». */
     public function searchText(): string
     {

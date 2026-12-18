@@ -113,7 +113,7 @@ class ProductModelRequest extends FormRequest
 
         $name = $this->text('name');
         if ($name === '' && ! $bought && $type !== '') {
-            $name = implode(' ', array_filter([$type, $this->text('detail'), $this->motorcycles($fitments)], fn ($part) => $part !== ''));
+            $name = implode(' ', array_filter([$type, $this->text('detail'), ProductFitment::summary($fitments)], fn ($part) => $part !== ''));
         }
 
         // Un accesorio puede no tener color: se guarda un solo producto
@@ -150,14 +150,5 @@ class ProductModelRequest extends FormRequest
         $value = $this->input($key);
 
         return is_string($value) ? trim($value) : '';
-    }
-
-    /** «Bross 125 2018–2022», «Bross desde 2018» o «Bross/NXR». Los años van si son los mismos para todas las motos. */
-    private function motorcycles(array $fitments): string
-    {
-        $models = implode('/', array_unique(array_filter(array_column($fitments, 'model'))));
-        $years = array_unique(array_map(fn ($f) => ProductFitment::years($f['year_from'], $f['year_to']), $fitments));
-
-        return trim($models.' '.(count($years) === 1 ? reset($years) : ''));
     }
 }

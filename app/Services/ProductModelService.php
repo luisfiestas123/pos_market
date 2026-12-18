@@ -18,7 +18,7 @@ class ProductModelService
     public function create(array $data, User $user): Collection
     {
         return DB::transaction(function () use ($data, $user) {
-            $group = (string) Str::uuid();
+            $group = $data['variant_group'] ?? (string) Str::uuid();
             if (filled($data['type_name'] ?? null)) {
                 $data['category_id'] = Category::firstOrCreate(['name' => trim($data['type_name'])])->id;
             }

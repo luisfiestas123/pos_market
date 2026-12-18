@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PaymentAccount;
+use Illuminate\Support\Collection;
 
 /**
  * Mensajes de WhatsApp de un pedido. Los textos se editan en Ajustes → Cobros y mensajes.
@@ -41,9 +42,10 @@ class OrderMessages
         return array_merge(self::DEFAULTS, array_filter(array_intersect_key($company->order_messages ?? [], self::DEFAULTS)));
     }
 
-    public function text(Order $order, string $key): string
+    /** @param ?PaymentAccount $only la cuenta elegida para este mensaje; sin ella salen todas las que sirven para ese pago */
+    public function text(Order $order, string $key, ?PaymentAccount $only = null): string
     {
-        $values = $this->values($order);
+        $values = $this->values($order, $only);
         $lines = [];
         foreach (preg_split('/\R/', $this->templates($order->branch->company)[$key]) as $line) {
             preg_match_all('/\{[a-z_]+\}/', $line, $used);
@@ -59,17 +61,38 @@ class OrderMessages
     }
 
     /** Abre WhatsApp con el mensaje escrito; la persona lo revisa y lo envía. */
-    public function url(Order $order, string $key): string
+    public function url(Order $order, string $key, ?PaymentAccount $only = null): string
     {
         $phone = preg_replace('/\D/', '', (string) $order->customer->phone);
         if (strlen($phone) === 9) {
             $phone = '51'.$phone; // celular de Perú sin código de país
         }
 
-        return 'https://wa.me/'.(strlen($phone) >= 10 ? $phone : '').'?text='.rawurlencode($this->text($order, $key));
+        return 'https://wa.me/'.(strlen($phone) >= 10 ? $phone : '').'?text='.rawurlencode($this->text($order, $key, $only));
     }
 
-    /** Mensajes útiles según cómo va el pedido; «main» es el que toca ahora. @return array<int,array{key:string,label:string,url:string,main:bool}> */
+    /**
+     * Cuentas entre las que hay que elegir antes de enviar: primero las registradas para ese pago.
+     * Vacío si el mensaje no lleva cuentas o si solo hay una.
+     *
+     * @return array<int,array{label:string,holder:string,fits:bool,url:string}>
+     */
+    public function choices(Order $order, string $key): array
+    {
+        $template = $this->templates($order->branch->company)[$key];
+        $use = match (true) {
+            str_contains($template, '{cuentas_adelanto}') => 'advance',
+            str_contains($template, '{cuentas_saldo}') && $order->balance() > 0 => 'balance',
+            default => null,
+        };
+        $accounts = $use ? $this->active($order) : collect();
+
+        return $accounts->count() < 2 ? [] : $accounts
+            ->sortBy(fn (PaymentAccount $a) => in_array($a->use_for, [$use, 'both'], true) ? 0 : 1)->values()
+            ->map(fn (PaymentAccount $a) => ['label' => $a->short, 'holder' => $a->holder, 'fits' => in_array($a->use_for, [$use, 'both'], true), 'url' => $this->url($order, $key, $a)])->all();
+    }
+
+    /** Mensajes útiles según cómo va el pedido; «main» es el que toca ahora. @return array<int,array{key:string,label:string,url:string,main:bool,choices:array}> */
     public function menu(Order $order): array
     {
         $open = $order->status === 'quote' || $order->isActive();
@@ -90,11 +113,11 @@ class OrderMessages
             default => 'order',
         };
 
-        return array_map(fn ($key) => ['key' => $key, 'label' => self::LABELS[$key], 'url' => $this->url($order, $key), 'main' => $key === $main], $show);
+        return array_map(fn ($key) => ['key' => $key, 'label' => self::LABELS[$key], 'url' => $this->url($order, $key), 'main' => $key === $main, 'choices' => $this->choices($order, $key)], $show);
     }
 
     /** @return array<string,string> */
-    private function values(Order $order): array
+    private function values(Order $order, ?PaymentAccount $only = null): array
     {
         $money = fn (float $v) => $v > 0 ? 'S/ '.number_format($v, 2) : '';
         $pending = $order->advancePending();
@@ -113,16 +136,21 @@ class OrderMessages
             '{saldo}' => $order->status === 'quote' ? '' : $money($order->balance()),
             '{entrega}' => $order->promised_date?->format('d/m/Y') ?? '',
             '{limite}' => $order->payment_due_date?->format('d/m/Y') ?? '',
-            '{cuentas_adelanto}' => $this->accounts($order, 'advance'),
-            '{cuentas_saldo}' => $order->balance() > 0 ? $this->accounts($order, 'balance') : '',
+            '{cuentas_adelanto}' => $this->accounts($order, 'advance', $only),
+            '{cuentas_saldo}' => $order->balance() > 0 ? $this->accounts($order, 'balance', $only) : '',
             '{destino}' => (string) $order->ship_to,
             '{clave}' => (string) $order->ship_code,
         ];
     }
 
-    private function accounts(Order $order, string $use): string
+    private function active(Order $order): Collection
     {
-        $all = PaymentAccount::where('company_id', $order->branch->company_id)->where('is_active', true)->orderBy('id')->get();
+        return PaymentAccount::where('company_id', $order->branch->company_id)->where('is_active', true)->orderBy('id')->get();
+    }
+
+    private function accounts(Order $order, string $use, ?PaymentAccount $only = null): string
+    {
+        $all = $only ? collect([$only]) : $this->active($order);
         $fit = $all->whereIn('use_for', [$use, 'both']);
 
         return ($fit->isEmpty() ? $all : $fit)->map(fn (PaymentAccount $a) => implode("\n", array_filter([

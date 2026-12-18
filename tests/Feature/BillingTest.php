@@ -105,6 +105,33 @@ class BillingTest extends TestCase
         $this->actingAs($this->admin)->get(route('accounts.index'))->assertOk()->assertSee('A qué cuenta llegó');
     }
 
+    public function test_the_account_is_chosen_before_sending(): void
+    {
+        $this->account();
+        $this->order(['advance' => '', 'advance_percent' => null]);
+        $order = Order::firstOrFail();
+        $messages = app(OrderMessages::class);
+        $menu = fn () => collect($messages->menu($order->fresh()))->keyBy('key');
+        $this->assertSame([], $menu()['ready']['choices']); // una sola cuenta: no hay nada que elegir
+
+        $ana = $this->account(['number' => '900000002', 'holder' => 'Ana', 'use_for' => 'balance']);
+        $this->account(['number' => '900000003', 'holder' => 'Luis', 'use_for' => 'balance']);
+        $this->account(['number' => '900000004', 'holder' => 'Antigua', 'is_active' => false]);
+
+        $this->assertSame(['Ana', 'Luis', 'Crik SAC'], array_column($menu()['ready']['choices'], 'holder'));
+        $this->assertSame('Crik SAC', $menu()['payment']['choices'][0]['holder']);
+        $this->assertSame([], $menu()['shipping']['choices']);
+        $url = rawurldecode($menu()['ready']['choices'][0]['url']);
+        $this->assertStringContainsString('900000002', $url);
+        $this->assertStringNotContainsString('900000003', $url);
+        $this->assertStringNotContainsString('900000001', $messages->text($order, 'payment', $ana));
+        $this->actingAs($this->admin)->get(route('orders.show', [$order, 'msg' => 'ready']))->assertOk()->assertSee('¿A qué cuenta debe pagar?')->assertDontSee('Antigua');
+
+        // «Recordar» en la lista de deudas también deja elegir
+        $order->update(['status' => 'delivered']);
+        $this->assertStringContainsString('msg=debt#whatsapp', $order->fresh()->whatsappUrl());
+    }
+
     public function test_quote_is_confirmed_with_its_payment_in_one_step(): void
     {
         $yape = $this->account();

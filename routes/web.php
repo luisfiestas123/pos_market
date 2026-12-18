@@ -109,6 +109,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('products/model', [\App\Http\Controllers\ProductModelController::class, 'create'])->name('products.model.create');
         Route::post('products/model', [\App\Http\Controllers\ProductModelController::class, 'store'])->name('products.model.store');
         Route::post('products/barcodes/missing', [\App\Http\Controllers\ProductModelController::class, 'missingBarcodes'])->name('products.barcodes.missing')->middleware('throttle:10,1');
+        // Subir muchos productos desde Excel: plantilla → revisar → guardar
+        Route::middleware(\App\Http\Middleware\EnsureFeature::class.':parts_catalog')->prefix('products/import')
+            ->controller(\App\Http\Controllers\ProductImportController::class)->group(function () {
+                Route::get('/', 'create')->name('products.import');
+                Route::get('template', 'template')->name('products.import.template');
+                Route::post('/', 'upload')->name('products.import.upload')->middleware('throttle:20,1');
+                Route::get('{token}', 'show')->name('products.import.show')->whereUuid('token');
+                Route::post('{token}', 'store')->name('products.import.store')->whereUuid('token')->middleware('throttle:20,1');
+            });
         Route::resource('products', ProductController::class)->except('show');
         // Registro rápido desde la caja: crea o completa un producto (precio, unidad, IGV)
         Route::post('pos/products/quick-save', [PosProductController::class, 'quickSave'])
