@@ -75,6 +75,15 @@ class PrinterSetting extends Model
         'none' => 'Nada',
     ];
 
+    /** Dónde queda el rollo dentro de la impresora. */
+    public const ALIGNS = [
+        'left' => 'Pegado al lado izquierdo',
+        'center' => 'Centrado con las guías',
+    ];
+
+    /** Ancho que imprime el cabezal: depende del tamaño de la impresora. */
+    public const HEADS = [104 => '4 pulgadas (104 mm, la más común)', 72 => '3 pulgadas (72 mm)', 48 => '2 pulgadas (48 mm)'];
+
     public const DPIS = [203 => '203 dpi (8 puntos por mm, la mayoría)', 300 => '300 dpi (12 puntos por mm)'];
 
     public const PAPERS = ['58' => '58 mm (32 columnas)', '80' => '80 mm (48 columnas)', 'custom' => 'Personalizado'];
@@ -95,7 +104,7 @@ class PrinterSetting extends Model
         'purpose', 'connection', 'host', 'port', 'share_name', 'device', 'baud', 'paper', 'columns', 'dots',
         'codepage', 'cut_mode', 'feed_before_cut', 'copies', 'auto_print_receipt', 'pdf_sheet_mm',
         'language', 'roll', 'label_width', 'label_height', 'label_gap', 'label_cols', 'label_col_gap', 'media_type',
-        'dpi', 'density', 'speed', 'offset_x', 'offset_y', 'label_rotate', 'label_finish',
+        'dpi', 'density', 'speed', 'offset_x', 'offset_y', 'label_rotate', 'label_finish', 'media_align', 'head_width',
     ];
 
     protected $casts = ['auto_print_receipt' => 'boolean', 'label_rotate' => 'boolean'];
@@ -105,7 +114,7 @@ class PrinterSetting extends Model
         'codepage' => 'cp858', 'cut_mode' => 'partial', 'feed_before_cut' => 3, 'copies' => 1, 'auto_print_receipt' => false,
         'pdf_sheet_mm' => 210, 'language' => 'escpos', 'roll' => '50x30', 'label_width' => 50, 'label_height' => 30, 'label_gap' => 2,
         'label_cols' => 1, 'label_col_gap' => 0, 'media_type' => 'gap', 'dpi' => 203, 'density' => 8, 'speed' => 4,
-        'offset_x' => 0, 'offset_y' => 0, 'label_rotate' => false, 'label_finish' => 'tear',
+        'offset_x' => 0, 'offset_y' => 0, 'label_rotate' => false, 'label_finish' => 'tear', 'media_align' => 'left', 'head_width' => 104,
     ];
 
     /** La impresora de los comprobantes (si no se configuró, valores por defecto). */

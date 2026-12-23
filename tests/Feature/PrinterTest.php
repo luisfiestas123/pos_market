@@ -423,4 +423,25 @@ class PrinterTest extends TestCase
         $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['label_finish' => 'sierra']))
             ->assertSessionHasErrors('label_finish');
     }
+
+    public function test_narrow_roll_centered_in_a_4_inch_printer_and_calibration(): void
+    {
+        $admin = $this->admin();
+        $form = $this->stickerForm(['roll' => '30x20', 'label_width' => 30, 'label_height' => 20, 'media_align' => 'center', 'head_width' => 104]);
+        $this->actingAs($admin)->post(route('printer.update'), $form)->assertSessionHasNoErrors();
+
+        // (104 - 30) / 2 = 37 mm corrido a la derecha: el área de impresión llega hasta el borde derecho del sticker
+        $out = $this->printSticker(1);
+        $this->assertStringStartsWith('SIZE 67 mm,20 mm', $out);
+        preg_match_all('/^(?:TEXT|BARCODE) (\d+),/m', $out, $m);
+        $this->assertNotEmpty($m[1]);
+        $this->assertGreaterThanOrEqual(37 * 8, min(array_map('intval', $m[1])));
+
+        // Calibrar: la impresora mide el sticker y el espacio entre stickers
+        file_put_contents($this->file, '');
+        $this->actingAs($admin)->post(route('printer.calibrate'), $form)->assertSessionHas('status');
+        $this->assertStringContainsString("GAPDETECT\r\n", file_get_contents($this->file));
+
+        $this->actingAs($admin)->post(route('printer.calibrate'), $this->form())->assertSessionHasErrors('printer');
+    }
 }

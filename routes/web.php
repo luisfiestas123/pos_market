@@ -203,6 +203,7 @@ Route::post('settings/reset', [SystemResetController::class, 'reset'])->name('sy
 Route::get('settings/printer', [PrinterSettingsController::class, 'edit'])->name('printer.edit');
 Route::post('settings/printer', [PrinterSettingsController::class, 'update'])->name('printer.update');
 Route::post('settings/printer/test', [PrinterSettingsController::class, 'test'])->name('printer.test')->middleware('throttle:10,1');
+Route::post('settings/printer/calibrate', [PrinterSettingsController::class, 'calibrate'])->name('printer.calibrate')->middleware('throttle:10,1');
         Route::get('settings/assistant', [AiSettingsController::class, 'edit'])->name('assistant.settings.edit');
         Route::put('settings/assistant', [AiSettingsController::class, 'update'])->name('assistant.settings.update');
         Route::post('settings/assistant/test', [AiSettingsController::class, 'test'])->name('assistant.settings.test')->middleware('throttle:10,1');

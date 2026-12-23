@@ -11,6 +11,13 @@ class Zpl extends LabelScript
         return $this->line('~SD'.str_pad((string) ($this->density() * 2), 2, '0', STR_PAD_LEFT));
     }
 
+    public function calibrate(): static
+    {
+        $this->setup();
+
+        return $this->line('~JC');
+    }
+
     public function begin(): static
     {
         $media = match ($this->media()) {
@@ -21,7 +28,8 @@ class Zpl extends LabelScript
 
         return $this->line('^XA')
             ->line('^CI28')                                            // UTF-8: tildes y ñ
-            ->line('^PW'.$this->dots($this->pageWidthMm()))
+            ->line('^PW'.$this->dots($this->printWidthMm()))
+            ->line('^LT'.min(0, $this->dots($this->offsetYmm())))
             ->line('^LL'.$this->dots($this->heightMm()))
             ->line('^LH0,0')
             ->line('^MN'.$media)

@@ -15,7 +15,7 @@ class Epl extends LabelScript
         $gap = $this->dots($this->gapMm());
 
         return $this->line('', "\n")                                   // limpia lo que quedó a medias
-            ->line('q'.$this->dots($this->pageWidthMm()), "\n")
+            ->line('q'.$this->dots($this->printWidthMm()), "\n")
             ->line(match ($this->media()) {
                 'mark' => "Q{$height},B".($gap ?: $this->dots(3)),
                 'continuous' => "Q{$height},0",
@@ -30,6 +30,13 @@ class Epl extends LabelScript
                 'peel' => 'OP',
                 default => 'O',
             }, "\n");
+    }
+
+    public function calibrate(): static
+    {
+        $this->setup();
+
+        return $this->line('xa', "\n");
     }
 
     public function begin(): static

@@ -71,13 +71,36 @@ abstract class LabelScript
     /** Corrección de posición en mm (puede ser negativa) para un sticker que sale corrido. */
     public function offsetXmm(): float
     {
-        return max(-10.0, min(10.0, (float) ($this->s->offset_x ?? 0)));
+        return $this->alignMm() + max(-50.0, min(50.0, (float) ($this->s->offset_x ?? 0)));
     }
 
     public function offsetYmm(): float
     {
-        return max(-10.0, min(10.0, (float) ($this->s->offset_y ?? 0)));
+        return max(-20.0, min(20.0, (float) ($this->s->offset_y ?? 0)));
     }
+
+    /**
+     * Con el rollo centrado, la impresora igual empieza a imprimir desde el borde izquierdo del cabezal:
+     * hay que correr todo la mitad de lo que sobra a los lados.
+     */
+    public function alignMm(): float
+    {
+        if ($this->s->media_align !== 'center') {
+            return 0.0;
+        }
+        $head = (float) ($this->s->head_width ?: 104);
+
+        return max(0.0, ($head - $this->pageWidthMm()) / 2);
+    }
+
+    /** Ancho del área de impresión: el rollo más lo que se corrió a la derecha (si no, lo corrido se recorta). */
+    public function printWidthMm(): float
+    {
+        return $this->pageWidthMm() + max(0.0, $this->offsetXmm());
+    }
+
+    /** Comandos para que la impresora mida sola el sticker y el espacio entre stickers. */
+    abstract public function calibrate(): static;
 
     public function density(): int
     {

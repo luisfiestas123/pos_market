@@ -158,6 +158,23 @@
         {{-- 4. Ajustes finos --}}
         <div x-show="sticker" class="border-t border-stone-100 pt-4">
             <p class="mb-2 font-semibold text-ink">4. Ajustes finos</p>
+            <div class="mb-3 grid grid-cols-2 gap-3">
+                <label class="text-sm">Posición del rollo
+                    <select name="media_align" class="{{ $field }}">
+                        @foreach (\App\Models\PrinterSetting::ALIGNS as $key => $text)
+                            <option value="{{ $key }}" @selected($v('media_align', 'left') === $key)>{{ $text }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="text-sm">Tamaño de la impresora
+                    <select name="head_width" class="{{ $field }}">
+                        @foreach (\App\Models\PrinterSetting::HEADS as $key => $text)
+                            <option value="{{ $key }}" @selected((int) $v('head_width', 104) === $key)>{{ $text }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <p class="col-span-2 text-xs text-gray-500">Si el sticker sale cortado por un lado en rollos angostos: junta las guías del rollo hacia el centro y elige «Centrado con las guías». El tamaño de la impresora está en su manual o caja (la YHD-420B y la XP-420B son de 4 pulgadas).</p>
+            </div>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <label class="text-sm">Resolución
                     <select name="dpi" class="{{ $field }}">
@@ -173,10 +190,10 @@
                     <input name="speed" type="number" min="1" max="6" value="{{ $v('speed', 4) }}" class="{{ $field }}">
                 </label>
                 <label class="text-sm">Mover a la derecha (mm)
-                    <input name="offset_x" type="number" step="0.5" min="-10" max="10" value="{{ $num($v('offset_x', 0)) }}" class="{{ $field }}">
+                    <input name="offset_x" type="number" step="0.5" min="-50" max="50" value="{{ $num($v('offset_x', 0)) }}" class="{{ $field }}">
                 </label>
                 <label class="text-sm">Mover hacia abajo (mm)
-                    <input name="offset_y" type="number" step="0.5" min="-10" max="10" value="{{ $num($v('offset_y', 0)) }}" class="{{ $field }}">
+                    <input name="offset_y" type="number" step="0.5" min="-20" max="20" value="{{ $num($v('offset_y', 0)) }}" class="{{ $field }}">
                 </label>
                 <label class="text-sm sm:col-span-2">Al terminar cada sticker
                     <select name="label_finish" class="{{ $field }}">
@@ -191,7 +208,7 @@
                 </label>
             </div>
             <div class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-                <p><b>Si el sticker sale en blanco o a medias:</b> calibra la impresora. Con el rollo puesto (la cara que se raya con la uña hacia el cabezal) y la tapa cerrada, mantén pulsado FEED hasta que avancen 2 o 3 stickers. Si sigue igual, revisa que el tipo de impresora (TSPL, ZPL o EPL) sea el correcto.</p>
+                <p><b>Si el sticker sale en blanco, a medias o pasa de un sticker al siguiente:</b> toca «Calibrar el rollo» (abajo) cada vez que cambies de medida de rollo. La impresora avanza unos stickers, aprende dónde empieza cada uno y se detiene. Revisa que la cara que se raya con la uña vaya hacia el cabezal. Si sigue igual, revisa que el tipo de impresora (TSPL, ZPL o EPL) sea el correcto.</p>
                 <p class="mt-1"><b>Para cortar:</b> la impresora tiene que traer cuchilla (cutter); la mayoría de las de escritorio, como la YHD-420B o la XP-420B, no la traen. Sin cuchilla elige «Dejar listo para arrancar»: el sticker avanza hasta el borde dentado para arrancarlo con la mano.</p>
                 <p class="mt-1"><b>Si sale corrido:</b> usa «Mover a la derecha / hacia abajo» (números negativos lo mueven al otro lado). <b>Si sale muy claro:</b> sube la oscuridad.</p>
                 <p class="mt-1">Las letras internas de TSPL y EPL no tienen tildes: «Edición» sale «Edicion». ZPL sí las imprime.</p>
@@ -264,6 +281,10 @@
         <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-700">Guardar</button>
         <button type="submit" x-show="connection !== 'browser'" formaction="{{ route('printer.test') }}" formmethod="POST"
                 class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 font-medium text-gray-700 hover:bg-stone-50">Imprimir prueba</button>
+        @if ($isLabel)
+            <button type="submit" x-show="sticker && connection !== 'browser'" formaction="{{ route('printer.calibrate') }}" formmethod="POST"
+                    class="rounded-lg border border-amber-400 bg-amber-50 px-5 py-2.5 font-medium text-amber-900 hover:bg-amber-100">Calibrar el rollo</button>
+        @endif
     </div>
     <p class="text-xs text-gray-500">«Imprimir prueba» usa lo que ves en el formulario, aunque todavía no hayas guardado.@if ($isLabel) En la impresora de stickers sale una fila de stickers de prueba con su medida.@endif</p>
 </form>

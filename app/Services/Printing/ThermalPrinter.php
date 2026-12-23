@@ -59,6 +59,16 @@ class ThermalPrinter
         return LabelLayout::render(LabelScript::for($s), $rows, $flags);
     }
 
+    /** La impresora de stickers mide sola el sticker y el espacio entre stickers (avanza unos cuantos). */
+    public function calibrate(PrinterSetting $s): void
+    {
+        if (! $s->isLabelPrinter()) {
+            throw new PrinterException('La calibración es para impresoras de stickers (TSPL, ZPL o EPL).');
+        }
+
+        $this->send(LabelScript::for($s)->calibrate()->get(), $s);
+    }
+
     /** Ticket de prueba: comprueba conexión, tildes, código de barras y QR. */
     public function printTest(?PrinterSetting $s = null, string $store = 'CaserIA'): void
     {

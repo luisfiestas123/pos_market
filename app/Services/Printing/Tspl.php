@@ -11,12 +11,17 @@ class Tspl extends LabelScript
     public function setup(): static
     {
         $mm = fn (float $v) => rtrim(rtrim(number_format($v, 1, '.', ''), '0'), '.');
-        $this->line('SIZE '.$mm($this->pageWidthMm()).' mm,'.$mm($this->heightMm()).' mm');
+        $this->line('SIZE '.$mm($this->printWidthMm()).' mm,'.$mm($this->heightMm()).' mm');
         $this->line(match ($this->media()) {
             'mark' => 'BLINE '.$mm($this->gapMm() ?: 3).' mm,0 mm',
             'continuous' => 'GAP 0 mm,0 mm',
             default => 'GAP '.$mm($this->gapMm()).' mm,0 mm',
         });
+
+        // Sticker que empieza más arriba: la impresora retrocede el papel
+        if ($this->offsetYmm() < 0) {
+            $this->line('SHIFT '.$this->dots($this->offsetYmm()));
+        }
 
         return $this->line('DIRECTION '.($this->rotated() ? 0 : 1))
             ->line('REFERENCE 0,0')
@@ -29,6 +34,17 @@ class Tspl extends LabelScript
                 'none' => 'SET TEAR OFF',
                 default => 'SET TEAR ON',
             });
+    }
+
+    public function calibrate(): static
+    {
+        $this->setup();
+
+        return $this->line(match ($this->media()) {
+            'mark' => 'BLINEDETECT',
+            'continuous' => 'FORMFEED',
+            default => 'GAPDETECT',
+        });
     }
 
     public function begin(): static

@@ -61,6 +61,22 @@ class PrinterSettingsController extends Controller
             ->with('rawbt', $printer->deviceJob());
     }
 
+    /** La impresora de stickers mide el rollo, con lo que hay en el formulario. */
+    public function calibrate(Request $request, ThermalPrinter $printer): RedirectResponse
+    {
+        $data = $this->validated($request);
+
+        try {
+            $printer->calibrate(new PrinterSetting($data));
+        } catch (PrinterException $e) {
+            return back()->withInput()->withErrors(['printer' => $e->getMessage()]);
+        }
+
+        return back()->withInput()
+            ->with('status', 'Calibrando: la impresora avanza unos stickers y se detiene. Luego toca «Imprimir prueba».')
+            ->with('rawbt', $printer->deviceJob());
+    }
+
     /** @return array<string,mixed> */
     private function validated(Request $request): array
     {
@@ -105,8 +121,10 @@ class PrinterSettingsController extends Controller
             'dpi' => ['nullable', Rule::in(array_keys(PrinterSetting::DPIS))],
             'density' => ['nullable', 'integer', 'between:0,15'],
             'speed' => ['nullable', 'integer', 'between:1,6'],
-            'offset_x' => ['nullable', 'numeric', 'between:-10,10'],
-            'offset_y' => ['nullable', 'numeric', 'between:-10,10'],
+            'offset_x' => ['nullable', 'numeric', 'between:-50,50'],
+            'offset_y' => ['nullable', 'numeric', 'between:-20,20'],
+            'media_align' => ['nullable', Rule::in(array_keys(PrinterSetting::ALIGNS))],
+            'head_width' => ['nullable', Rule::in(array_keys(PrinterSetting::HEADS))],
             'label_rotate' => ['nullable', 'boolean'],
             'label_finish' => ['nullable', Rule::in(array_keys(PrinterSetting::FINISHES))],
         ], [
@@ -134,13 +152,13 @@ class PrinterSettingsController extends Controller
         $d = PrinterSetting::DEFAULTS;
         $data['purpose'] = $purpose;
         $data['language'] = $purpose === 'label' ? $data['language'] : 'escpos';
-        foreach (['port', 'baud', 'columns', 'dots', 'pdf_sheet_mm', 'feed_before_cut', 'copies', 'label_cols', 'dpi', 'density', 'speed'] as $k) {
+        foreach (['port', 'baud', 'columns', 'dots', 'pdf_sheet_mm', 'feed_before_cut', 'copies', 'label_cols', 'dpi', 'density', 'speed', 'head_width'] as $k) {
             $data[$k] = (int) ($data[$k] ?? $d[$k]);
         }
         foreach (['label_width', 'label_height', 'label_gap', 'label_col_gap', 'offset_x', 'offset_y'] as $k) {
             $data[$k] = (float) ($data[$k] ?? $d[$k]);
         }
-        foreach (['paper', 'codepage', 'cut_mode', 'media_type', 'label_finish'] as $k) {
+        foreach (['paper', 'codepage', 'cut_mode', 'media_type', 'label_finish', 'media_align'] as $k) {
             $data[$k] ??= $d[$k];
         }
         $data['label_rotate'] = $request->boolean('label_rotate');
