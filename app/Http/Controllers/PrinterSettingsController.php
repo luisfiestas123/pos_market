@@ -108,6 +108,7 @@ class PrinterSettingsController extends Controller
             'offset_x' => ['nullable', 'numeric', 'between:-10,10'],
             'offset_y' => ['nullable', 'numeric', 'between:-10,10'],
             'label_rotate' => ['nullable', 'boolean'],
+            'label_finish' => ['nullable', Rule::in(array_keys(PrinterSetting::FINISHES))],
         ], [
             'host.regex' => 'Escribe solo la IP o el nombre del equipo (por ejemplo 192.168.1.50).',
             'share_name.regex' => 'El nombre compartido solo puede llevar letras, números, espacios, punto, guion y guion bajo.',
@@ -139,7 +140,7 @@ class PrinterSettingsController extends Controller
         foreach (['label_width', 'label_height', 'label_gap', 'label_col_gap', 'offset_x', 'offset_y'] as $k) {
             $data[$k] = (float) ($data[$k] ?? $d[$k]);
         }
-        foreach (['paper', 'codepage', 'cut_mode', 'media_type'] as $k) {
+        foreach (['paper', 'codepage', 'cut_mode', 'media_type', 'label_finish'] as $k) {
             $data[$k] ??= $d[$k];
         }
         $data['label_rotate'] = $request->boolean('label_rotate');

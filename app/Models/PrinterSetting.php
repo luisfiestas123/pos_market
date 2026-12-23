@@ -66,6 +66,15 @@ class PrinterSetting extends Model
         '25x15x4' => ['25 × 15 mm, 4 por fila', 25, 15, 4, 1],
     ];
 
+    /** Qué hace la impresora de stickers al terminar. El corte solo funciona si la impresora trae cuchilla (cutter). */
+    public const FINISHES = [
+        'tear' => 'Dejar listo para arrancar (sin cuchilla)',
+        'cut' => 'Cortar cada sticker (impresora con cuchilla)',
+        'batch' => 'Cortar al terminar cada producto (con cuchilla)',
+        'peel' => 'Despegar el sticker (con despegador)',
+        'none' => 'Nada',
+    ];
+
     public const DPIS = [203 => '203 dpi (8 puntos por mm, la mayoría)', 300 => '300 dpi (12 puntos por mm)'];
 
     public const PAPERS = ['58' => '58 mm (32 columnas)', '80' => '80 mm (48 columnas)', 'custom' => 'Personalizado'];
@@ -86,7 +95,7 @@ class PrinterSetting extends Model
         'purpose', 'connection', 'host', 'port', 'share_name', 'device', 'baud', 'paper', 'columns', 'dots',
         'codepage', 'cut_mode', 'feed_before_cut', 'copies', 'auto_print_receipt', 'pdf_sheet_mm',
         'language', 'roll', 'label_width', 'label_height', 'label_gap', 'label_cols', 'label_col_gap', 'media_type',
-        'dpi', 'density', 'speed', 'offset_x', 'offset_y', 'label_rotate',
+        'dpi', 'density', 'speed', 'offset_x', 'offset_y', 'label_rotate', 'label_finish',
     ];
 
     protected $casts = ['auto_print_receipt' => 'boolean', 'label_rotate' => 'boolean'];
@@ -96,7 +105,7 @@ class PrinterSetting extends Model
         'codepage' => 'cp858', 'cut_mode' => 'partial', 'feed_before_cut' => 3, 'copies' => 1, 'auto_print_receipt' => false,
         'pdf_sheet_mm' => 210, 'language' => 'escpos', 'roll' => '50x30', 'label_width' => 50, 'label_height' => 30, 'label_gap' => 2,
         'label_cols' => 1, 'label_col_gap' => 0, 'media_type' => 'gap', 'dpi' => 203, 'density' => 8, 'speed' => 4,
-        'offset_x' => 0, 'offset_y' => 0, 'label_rotate' => false,
+        'offset_x' => 0, 'offset_y' => 0, 'label_rotate' => false, 'label_finish' => 'tear',
     ];
 
     /** La impresora de los comprobantes (si no se configuró, valores por defecto). */

@@ -402,4 +402,24 @@ class PrinterTest extends TestCase
         $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['auto_print_receipt' => 1]));
         $this->assertFalse(PrinterSetting::forLabels()->auto_print_receipt);
     }
+
+    public function test_sticker_cutter_options(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm())->assertSessionHasNoErrors();
+        $this->assertStringContainsString("SET TEAR ON\r\n", $this->printSticker(1));     // sin cuchilla: listo para arrancar
+
+        file_put_contents($this->file, '');
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['label_finish' => 'cut']))->assertSessionHasNoErrors();
+        $this->assertStringContainsString("SET CUTTER 1\r\n", $this->printSticker(1));    // corta cada sticker
+
+        file_put_contents($this->file, '');
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['language' => 'zpl', 'label_finish' => 'batch']));
+        $out = $this->printSticker(3);
+        $this->assertStringContainsString('^MMC', $out);
+        $this->assertStringContainsString('^PQ3,3,0,N', $out);                           // un solo corte tras las 3 copias
+
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['label_finish' => 'sierra']))
+            ->assertSessionHasErrors('label_finish');
+    }
 }

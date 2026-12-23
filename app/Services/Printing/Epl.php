@@ -23,7 +23,13 @@ class Epl extends LabelScript
             }, "\n")
             ->line('D'.$this->density(), "\n")
             ->line('S'.$this->speed(), "\n")
-            ->line('Z'.($this->rotated() ? 'B' : 'T'), "\n");
+            ->line('Z'.($this->rotated() ? 'B' : 'T'), "\n")
+            ->line(match ($this->finish()) {
+                'cut' => 'OC',
+                'batch' => 'OCb',
+                'peel' => 'OP',
+                default => 'O',
+            }, "\n");
     }
 
     public function begin(): static

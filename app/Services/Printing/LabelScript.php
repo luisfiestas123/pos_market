@@ -94,6 +94,11 @@ abstract class LabelScript
         return in_array($this->s->media_type, ['gap', 'mark', 'continuous'], true) ? $this->s->media_type : 'gap';
     }
 
+    public function finish(): string
+    {
+        return in_array($this->s->label_finish, ['tear', 'cut', 'batch', 'peel', 'none'], true) ? $this->s->label_finish : 'tear';
+    }
+
     public function rotated(): bool
     {
         return (bool) $this->s->label_rotate;

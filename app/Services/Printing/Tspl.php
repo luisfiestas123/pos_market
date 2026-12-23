@@ -22,7 +22,13 @@ class Tspl extends LabelScript
             ->line('REFERENCE 0,0')
             ->line('DENSITY '.$this->density())
             ->line('SPEED '.$this->speed())
-            ->line('SET TEAR ON');
+            ->line(match ($this->finish()) {
+                'cut' => 'SET CUTTER 1',
+                'batch' => 'SET CUTTER BATCH',
+                'peel' => 'SET PEEL ON',
+                'none' => 'SET TEAR OFF',
+                default => 'SET TEAR ON',
+            });
     }
 
     public function begin(): static

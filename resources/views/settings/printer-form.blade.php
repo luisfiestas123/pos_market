@@ -178,6 +178,13 @@
                 <label class="text-sm">Mover hacia abajo (mm)
                     <input name="offset_y" type="number" step="0.5" min="-10" max="10" value="{{ $num($v('offset_y', 0)) }}" class="{{ $field }}">
                 </label>
+                <label class="text-sm sm:col-span-2">Al terminar cada sticker
+                    <select name="label_finish" class="{{ $field }}">
+                        @foreach (\App\Models\PrinterSetting::FINISHES as $key => $text)
+                            <option value="{{ $key }}" @selected($v('label_finish', 'tear') === $key)>{{ $text }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <label class="flex items-center gap-2 text-sm sm:pt-6">
                     <input type="checkbox" name="label_rotate" value="1" @checked((bool) $v('label_rotate', false)) class="rounded border-stone-300">
                     Girar (si sale de cabeza)
@@ -185,6 +192,7 @@
             </div>
             <div class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
                 <p><b>Si el sticker sale en blanco o a medias:</b> calibra la impresora. Con el rollo puesto (la cara que se raya con la uña hacia el cabezal) y la tapa cerrada, mantén pulsado FEED hasta que avancen 2 o 3 stickers. Si sigue igual, revisa que el tipo de impresora (TSPL, ZPL o EPL) sea el correcto.</p>
+                <p class="mt-1"><b>Para cortar:</b> la impresora tiene que traer cuchilla (cutter); la mayoría de las de escritorio, como la YHD-420B o la XP-420B, no la traen. Sin cuchilla elige «Dejar listo para arrancar»: el sticker avanza hasta el borde dentado para arrancarlo con la mano.</p>
                 <p class="mt-1"><b>Si sale corrido:</b> usa «Mover a la derecha / hacia abajo» (números negativos lo mueven al otro lado). <b>Si sale muy claro:</b> sube la oscuridad.</p>
                 <p class="mt-1">Las letras internas de TSPL y EPL no tienen tildes: «Edición» sale «Edicion». ZPL sí las imprime.</p>
             </div>

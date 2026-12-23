@@ -26,12 +26,21 @@ class Zpl extends LabelScript
             ->line('^LH0,0')
             ->line('^MN'.$media)
             ->line('^PR'.min(12, $this->speed() + 1))
-            ->line('^PO'.($this->rotated() ? 'I' : 'N'));
+            ->line('^PO'.($this->rotated() ? 'I' : 'N'))
+            ->line('^MM'.match ($this->finish()) {
+                'cut', 'batch' => 'C',
+                'peel' => 'P',
+                default => 'T',
+            });
     }
 
     public function end(int $copies = 1): static
     {
-        return $this->line('^PQ'.max(1, $copies))->line('^XZ');
+        $copies = max(1, $copies);
+        // Con «al terminar cada producto» corta una sola vez, después de todas las copias
+        $cut = $this->finish() === 'batch' ? ','.$copies.',0,N' : '';
+
+        return $this->line('^PQ'.$copies.$cut)->line('^XZ');
     }
 
     public function charWidth(int $height): int
