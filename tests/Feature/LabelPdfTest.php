@@ -346,7 +346,7 @@ class LabelPdfTest extends TestCase
             ->assertSee('Etiquetas de código de barras')
             ->assertSee('Se imprime en')
             ->assertDontSee('Ticketera térmica')
-            ->assertSee('Hoja A4')
+            ->assertSee('Imprimir en hoja A4')
             ->assertSee('Fecha y hora de impresión');
     }
 }
