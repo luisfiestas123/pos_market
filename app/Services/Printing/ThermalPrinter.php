@@ -10,16 +10,17 @@ use App\Support\AmountInWords;
 use App\Services\LabelPdf;
 use Picqer\Barcode\BarcodeGeneratorSVG;
 
-/** Arma los tickets (prueba y etiquetas) y los manda a la ticketera configurada en Ajustes. */
+/** Arma los tickets y los stickers y los manda a la impresora que corresponde (Ajustes → Impresoras). */
 class ThermalPrinter
 {
     public function __construct(private readonly PrinterTransport $transport)
     {
     }
 
+    /** La impresora de los comprobantes. */
     public function settings(): PrinterSetting
     {
-        return PrinterSetting::current();
+        return PrinterSetting::forReceipts();
     }
 
     public function builder(?PrinterSetting $s = null): EscPos
@@ -41,10 +42,42 @@ class ThermalPrinter
         return $this->transport->takeDeviceJob();
     }
 
+    /**
+     * Stickers para una impresora de etiquetas (TSPL, ZPL o EPL), con el rollo configurado.
+     *
+     * @param  array<int,array{product:Product,qty:int}>  $items
+     */
+    private function stickerBytes(PrinterSetting $s, array $items, array $flags, array $meta, BarcodeGeneratorSVG $generator): string
+    {
+        $cfg = ['name_chars' => 160, 'category_chars' => 80, 'store_chars' => 80];
+        $rows = [];
+        foreach ($items as $item) {
+            [$value] = LabelPdf::barcodeFor($item['product']);
+            $rows[] = ['label' => LabelPdf::labelFor($item['product'], $cfg, $meta, $generator), 'value' => $value, 'qty' => $item['qty']];
+        }
+
+        return LabelLayout::render(LabelScript::for($s), $rows, $flags);
+    }
+
     /** Ticket de prueba: comprueba conexión, tildes, código de barras y QR. */
     public function printTest(?PrinterSetting $s = null, string $store = 'CaserIA'): void
     {
         $s ??= $this->settings();
+        if ($s->isLabelPrinter()) {
+            $script = LabelScript::for($s);
+            $sample = [
+                'label' => [
+                    'store' => $store, 'printed_at' => now()->format('d/m/Y H:i'), 'name' => 'PRUEBA DE STICKER',
+                    'detail_title' => 'Rollo', 'detail' => sprintf('%s x %s mm %s', $s->label_width + 0, $s->label_height + 0, strtoupper((string) $s->language)),
+                    'price' => 'S/ 12.50',
+                ],
+                'value' => 'PRUEBA01',
+                'qty' => $script->cols(), // una fila completa
+            ];
+            $this->send(LabelLayout::render($script, [$sample], []), $s);
+
+            return;
+        }
         $p = $this->builder($s);
         $cols = $p->columns();
 
@@ -83,7 +116,10 @@ class ThermalPrinter
     {
         $s = $this->settings();
         if (! $s->isConfigured()) {
-            throw new PrinterException('La impresora aún no está configurada. Ve a Ajustes → Impresora.');
+            throw new PrinterException('La impresora de tickets aún no está configurada. Ve a Ajustes → Impresoras.');
+        }
+        if ($s->isLabelPrinter()) {
+            throw new PrinterException('La impresora configurada es de stickers y no imprime comprobantes. Abre el comprobante en PDF.');
         }
 
         $sale->loadMissing('items', 'payments', 'customer', 'branch.company', 'user');
@@ -223,9 +259,11 @@ class ThermalPrinter
      */
     public function printLabels(array $items, array $opt, array $meta = []): int
     {
-        $s = $this->settings();
+        $s = PrinterSetting::forLabels();
         if (! $s->isConfigured()) {
-            throw new PrinterException('La impresora aún no está configurada. Ve a Ajustes → Impresora.');
+            throw new PrinterException($s->getAttribute('connection') === 'browser'
+                ? 'La impresora de stickers está configurada para imprimir desde el navegador: usa «Generar PDF».'
+                : 'La impresora de stickers aún no está configurada. Ve a Ajustes → Impresoras.');
         }
 
         $total = array_sum(array_map(fn ($i) => $i['qty'], $items));
@@ -236,6 +274,13 @@ class ThermalPrinter
         $flag = fn (string $k) => (bool) ($opt[$k] ?? true);
         $meta += ['store' => '', 'printed_at' => now()->format('d/m/Y H:i')];
         $generator = new BarcodeGeneratorSVG();
+
+        if ($s->isLabelPrinter()) {
+            $flags = array_map(fn ($k) => $flag($k), array_combine($keys = ['show_store', 'show_datetime', 'show_name', 'show_category', 'show_code', 'show_price'], $keys));
+            $this->send($this->stickerBytes($s, $items, $flags, $meta, $generator), $s);
+
+            return $total;
+        }
         $cols = $this->builder($s)->columns();
 
         $bytes = '';

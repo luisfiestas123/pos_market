@@ -23,7 +23,7 @@
     if ($role === 'admin') {
         $menu['Ajustes'] = [
             ['company.edit', 'Empresa y SUNAT'], ['series.index', 'Series y correlativos'],
-            ['users.index', 'Usuarios'], ['assistant.settings.edit', 'Proveedor de IA'], ['printer.edit', 'Impresora'],
+            ['users.index', 'Usuarios'], ['assistant.settings.edit', 'Proveedor de IA'], ['printer.edit', 'Impresoras'],
         ];
         if (config('casamarket.orders_enabled')) {
             array_splice($menu['Ajustes'], 1, 0, [['billing.edit', 'Cobros y mensajes'], ['design.edit', 'Diseño del pedido']]);

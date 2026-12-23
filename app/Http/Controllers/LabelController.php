@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PrinterSetting;
 use App\Models\Product;
 use App\Services\LabelPdf;
 use App\Services\Printing\PrinterException;
@@ -31,7 +32,45 @@ class LabelController extends Controller
             ->whereIn('id', $wanted->keys())->orderBy('name')->get()
             ->map(fn (Product $p) => $this->labelData($p) + ['qty' => $wanted[$p->id]])->values();
 
-        return view('labels.index', ['items' => $items]);
+        return view('labels.index', ['items' => $items, 'paper' => $this->paper()]);
+    }
+
+    /**
+     * El papel sale de Ajustes → Impresoras (impresora de stickers): aquí no se vuelve a pedir.
+     * Devuelve las medidas para el PDF y un resumen para mostrar.
+     *
+     * @return array<string,mixed>
+     */
+    private function paper(): array
+    {
+        $profile = PrinterSetting::labelProfile();
+        $s = PrinterSetting::forLabels();
+        $num = fn ($n) => rtrim(rtrim(number_format((float) $n, 1, '.', ''), '0'), '.');
+        $where = $profile->getAttribute('connection') === PrinterSetting::SAME_AS_RECEIPT
+            ? 'la misma ticketera de los tickets'
+            : (PrinterSetting::CONNECTIONS[$s->getAttribute('connection')] ?? '');
+
+        if ($s->isLabelPrinter()) {
+            $cols = max(1, (int) $s->label_cols);
+
+            return [
+                'media' => 'roll', 'w' => (float) $s->label_width, 'h' => (float) $s->label_height,
+                'cols' => $cols, 'gap_x' => (float) $s->label_col_gap, 'paper_width' => null,
+                'summary' => sprintf('Impresora de stickers %s · rollo de %s × %s mm%s', strtoupper((string) $s->language),
+                    $num($s->label_width), $num($s->label_height), $cols > 1 ? " · {$cols} por fila" : ''),
+                'where' => $where,
+                'direct' => $s->isConfigured(),
+            ];
+        }
+
+        $paper = in_array((string) $s->paper, ['58', '80'], true) ? (int) $s->paper : null;
+
+        return [
+            'media' => 'thermal', 'w' => $s->printableWidthMm(), 'h' => 50, 'cols' => 1, 'gap_x' => 0, 'paper_width' => $paper,
+            'summary' => 'Ticketera de '.($paper ? "{$paper} mm" : $num($s->printableWidthMm()).' mm de ancho imprimible').': cada etiqueta sale como un ticket corto',
+            'where' => $where,
+            'direct' => $s->isConfigured(),
+        ];
     }
 
     /** @return array<string,mixed> */
@@ -83,7 +122,7 @@ class LabelController extends Controller
             'media' => ['required', Rule::in(['roll', 'sheet', 'thermal'])],
             'paper_width' => ['nullable', Rule::in([58, 80])],
             'w' => ['required', 'numeric', 'between:15,150'],
-            'h' => ['required', 'numeric', 'between:10,100'],
+            'h' => ['required', 'numeric', 'between:8,300'],
             'cols' => ['required', 'integer', 'between:1,8'],
             'rows' => ['nullable', 'integer', 'between:1,30'],
             'gap_x' => ['nullable', 'numeric', 'between:0,20'],

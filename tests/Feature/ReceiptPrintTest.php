@@ -173,7 +173,7 @@ class ReceiptPrintTest extends TestCase
         $sale = $this->sell($this->jorge);
 
         $this->actingAs($this->jorge)->postJson(route('sales.print', $sale))
-            ->assertStatus(422)->assertJsonPath('message', 'La impresora aún no está configurada. Ve a Ajustes → Impresora.');
+            ->assertStatus(422)->assertJsonPath('message', 'La impresora de tickets aún no está configurada. Ve a Ajustes → Impresoras.');
 
         $this->actingAs($this->jorge)->post(route('sales.print', $sale))->assertSessionHasErrors();
     }

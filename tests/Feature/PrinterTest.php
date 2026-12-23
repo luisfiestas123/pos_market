@@ -141,14 +141,14 @@ class PrinterTest extends TestCase
 
     public function test_only_admin_can_open_printer_settings(): void
     {
-        $this->actingAs($this->user('admin'))->get(route('printer.edit'))->assertOk()->assertSee('Impresora de tickets');
+        $this->actingAs($this->admin())->get(route('printer.edit'))->assertOk()->assertSee('Impresora de tickets');
         $this->actingAs($this->user('manager'))->get(route('printer.edit'))->assertForbidden();
         $this->actingAs($this->user('cashier'))->get(route('printer.edit'))->assertForbidden();
     }
 
     public function test_settings_are_saved_and_validated(): void
     {
-        $admin = $this->user('admin');
+        $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('printer.update'), $this->form())->assertRedirect(route('printer.edit'));
         $this->assertSame(1, PrinterSetting::count());
@@ -170,7 +170,7 @@ class PrinterTest extends TestCase
 
     public function test_browser_printing_can_be_saved_without_a_direct_connection(): void
     {
-        $this->actingAs($this->user('admin'))
+        $this->actingAs($this->admin())
             ->post(route('printer.update'), $this->form(['connection' => 'browser', 'device' => '', 'pdf_sheet_mm' => 80]))
             ->assertSessionHasNoErrors();
 
@@ -182,7 +182,7 @@ class PrinterTest extends TestCase
 
     public function test_test_ticket_is_printed_with_the_unsaved_form_values(): void
     {
-        $this->actingAs($this->user('admin'))->post(route('printer.test'), $this->form())->assertSessionHas('status');
+        $this->actingAs($this->admin())->post(route('printer.test'), $this->form())->assertSessionHas('status');
 
         $out = file_get_contents($this->file);
         $this->assertStringContainsString('PRUEBA', $out);
@@ -193,7 +193,7 @@ class PrinterTest extends TestCase
 
     public function test_test_ticket_reports_connection_errors(): void
     {
-        $this->actingAs($this->user('admin'))
+        $this->actingAs($this->admin())
             ->post(route('printer.test'), $this->form(['device' => '/ruta/que/no/existe/lp0']))
             ->assertSessionHasErrors('printer');
     }
@@ -231,7 +231,7 @@ class PrinterTest extends TestCase
         PrinterSetting::create($this->form());
         $product = $this->product();
 
-        $this->actingAs($this->user('admin'))
+        $this->actingAs($this->admin())
             ->postJson(route('labels.print'), [
                 'preview' => true, 'show_price' => false, 'show_category' => false,
                 'items' => [['product_id' => $product->id, 'qty' => 50]],
@@ -249,7 +249,7 @@ class PrinterTest extends TestCase
 
         $this->actingAs($this->user('manager'))
             ->postJson(route('labels.print'), ['items' => [['product_id' => $product->id, 'qty' => 1]]])
-            ->assertStatus(422)->assertJsonPath('message', 'La impresora aún no está configurada. Ve a Ajustes → Impresora.');
+            ->assertStatus(422)->assertJsonPath('message', 'La impresora de stickers aún no está configurada. Ve a Ajustes → Impresoras.');
     }
 
     public function test_cashier_cannot_print_labels(): void
@@ -273,7 +273,7 @@ class PrinterTest extends TestCase
 
     public function test_rawbt_test_ticket_and_labels_reach_the_browser(): void
     {
-        $admin = $this->user('admin');
+        $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('printer.update'), $this->form(['connection' => 'rawbt', 'device' => '']))
             ->assertSessionHasNoErrors();
@@ -287,5 +287,119 @@ class PrinterTest extends TestCase
             ->assertOk()->json('rawbt');
         $this->assertNotEmpty($job);
         $this->assertStringContainsString("\x1DV", base64_decode($job));
+    }
+
+    // ---- Impresora de stickers: TSPL, ZPL, EPL, rollos de varias columnas ----
+
+    private function admin(): User
+    {
+        return User::where('email', 'admin@test.com')->first() ?? $this->user('admin');
+    }
+
+    private function stickerForm(array $over = []): array
+    {
+        return $over + [
+            'purpose' => 'label', 'connection' => 'serial', 'device' => $this->file, 'language' => 'tspl', 'roll' => '76x50',
+            'label_width' => 76, 'label_height' => 50, 'label_gap' => 2, 'label_cols' => 1, 'media_type' => 'gap', 'dpi' => 203,
+            'density' => 8, 'speed' => 4,
+        ];
+    }
+
+    private function printSticker(int $qty = 3): string
+    {
+        $product = Product::firstOrCreate(['code' => 'CC-1'], ['name' => 'Carenado ñandú Edición', 'sale_price' => 1200, 'cost_price' => 500, 'igv_affectation' => '10']);
+        $this->actingAs($this->admin())->postJson(route('labels.print'), ['items' => [['product_id' => $product->id, 'qty' => $qty]]])->assertOk();
+
+        return file_get_contents($this->file);
+    }
+
+    public function test_tickets_and_stickers_are_two_separate_printers(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('printer.update'), $this->form(['device' => '/tmp/tickets']))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm())->assertSessionHasNoErrors()
+            ->assertRedirect(route('printer.edit', ['tab' => 'label']));
+
+        $this->assertSame(2, PrinterSetting::count());
+        $this->assertSame('/tmp/tickets', PrinterSetting::forReceipts()->device);
+        $this->assertSame('escpos', PrinterSetting::forReceipts()->language);
+        $this->assertSame('tspl', PrinterSetting::forLabels()->language);
+        $this->assertSame($this->file, PrinterSetting::forLabels()->device);
+
+        $this->actingAs($admin)->get(route('printer.edit', ['tab' => 'label']))->assertOk()
+            ->assertSee('Impresora de stickers')->assertSee('76 × 50 mm')->assertSee('33 × 25 mm, 2 por fila');
+    }
+
+    public function test_stickers_use_the_ticket_printer_until_configured(): void
+    {
+        PrinterSetting::create($this->form());                     // solo la ticketera
+        $out = $this->printSticker(1);
+        $this->assertStringContainsString("\x1DV", $out);           // ESC/POS, con corte
+        $this->assertStringNotContainsString('SIZE', $out);
+    }
+
+    public function test_tspl_sticker_printer_prints_the_roll_size(): void
+    {
+        $this->actingAs($this->admin())->post(route('printer.update'), $this->stickerForm())->assertSessionHasNoErrors();
+
+        $out = $this->printSticker();
+        $this->assertStringStartsWith("SIZE 76 mm,50 mm\r\nGAP 2 mm,0 mm", $out);
+        $this->assertStringContainsString('Carenado nandu Edicion', $out);   // sin tildes: la fuente interna no las tiene
+        $this->assertStringContainsString('BARCODE', $out);
+        $this->assertStringContainsString('S/ 1,200.00', $out);
+        $this->assertStringContainsString("PRINT 1,3\r\n", $out);           // 3 stickers iguales
+        $this->assertStringNotContainsString("\x1B@", $out);                  // nada de ESC/POS
+    }
+
+    public function test_zpl_and_epl_printers(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['language' => 'zpl', 'label_width' => 50, 'label_height' => 30, 'media_type' => 'mark']));
+        $out = $this->printSticker(2);
+        $this->assertStringContainsString('^PW400', $out);                     // 50 mm a 8 puntos por mm
+        $this->assertStringContainsString('^LL240', $out);
+        $this->assertStringContainsString('^MNM', $out);                       // rollo con marca negra
+        $this->assertStringContainsString('Carenado ñandú Edición', $out);     // ZPL sí imprime tildes
+        $this->assertStringContainsString('^PQ2', $out);
+
+        file_put_contents($this->file, '');
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['language' => 'epl', 'label_width' => 40, 'label_height' => 30, 'dpi' => 300]));
+        $out = $this->printSticker(1);
+        $this->assertStringContainsString("q480\n", $out);                     // 40 mm a 12 puntos por mm
+        $this->assertStringContainsString("Q360,24\n", $out);
+        $this->assertStringContainsString("P1\n", $out);
+    }
+
+    public function test_rolls_with_several_stickers_per_row(): void
+    {
+        $this->actingAs($this->admin())->post(route('printer.update'), $this->stickerForm([
+            'roll' => '33x25x2', 'label_width' => 33, 'label_height' => 25, 'label_cols' => 2, 'label_col_gap' => 2,
+        ]))->assertSessionHasNoErrors();
+
+        $out = $this->printSticker(3);                                     // 3 stickers = 2 filas (2 + 1)
+        $this->assertStringStartsWith('SIZE 68 mm,25 mm', $out);
+        $this->assertSame(2, substr_count($out, 'PRINT 1,1'));
+        $this->assertSame(3, substr_count($out, 'BARCODE'));
+    }
+
+    public function test_sticker_roll_wider_than_the_printer_is_rejected(): void
+    {
+        $this->actingAs($this->admin())
+            ->post(route('printer.update'), $this->stickerForm(['label_width' => 50, 'label_cols' => 3, 'label_col_gap' => 2]))
+            ->assertSessionHasErrors('label_width');
+    }
+
+    public function test_sticker_test_and_receipts(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('printer.test'), $this->stickerForm())->assertSessionHas('status');
+        $out = file_get_contents($this->file);
+        $this->assertStringContainsString('PRUEBA DE STICKER', $out);
+        $this->assertStringContainsString('PRINT 1,1', $out);
+        $this->assertSame(0, PrinterSetting::count());                    // la prueba no guarda nada
+
+        // La de stickers nunca imprime comprobantes al cobrar
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['auto_print_receipt' => 1]));
+        $this->assertFalse(PrinterSetting::forLabels()->auto_print_receipt);
     }
 }

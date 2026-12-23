@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Services\Printing;
+
+/** TSPL / TSPL2: Xprinter, YHD, TSC, Gprinter, HPRT, Beeprt, iDPRT y la mayoría de impresoras de stickers. */
+class Tspl extends LabelScript
+{
+    /** Fuentes internas: ancho y alto en puntos (iguales a 203 y 300 dpi). */
+    private const FONTS = ['1' => [8, 12], '2' => [12, 20], '3' => [16, 24], '4' => [24, 32], '5' => [32, 48]];
+
+    public function setup(): static
+    {
+        $mm = fn (float $v) => rtrim(rtrim(number_format($v, 1, '.', ''), '0'), '.');
+        $this->line('SIZE '.$mm($this->pageWidthMm()).' mm,'.$mm($this->heightMm()).' mm');
+        $this->line(match ($this->media()) {
+            'mark' => 'BLINE '.$mm($this->gapMm() ?: 3).' mm,0 mm',
+            'continuous' => 'GAP 0 mm,0 mm',
+            default => 'GAP '.$mm($this->gapMm()).' mm,0 mm',
+        });
+
+        return $this->line('DIRECTION '.($this->rotated() ? 0 : 1))
+            ->line('REFERENCE 0,0')
+            ->line('DENSITY '.$this->density())
+            ->line('SPEED '.$this->speed())
+            ->line('SET TEAR ON');
+    }
+
+    public function begin(): static
+    {
+        return $this->line('CLS');
+    }
+
+    public function end(int $copies = 1): static
+    {
+        return $this->line('PRINT 1,'.max(1, $copies));
+    }
+
+    public function charWidth(int $height): int
+    {
+        return self::pickFont(self::FONTS, $height)[2];
+    }
+
+    public function text(int $x, int $y, int $width, int $height, string $text): int
+    {
+        [$font, $mul, $cw, $ch] = self::pickFont(self::FONTS, $height);
+        $text = substr(self::plain($text), 0, max(1, intdiv($width, $cw)));
+        $x += max(0, intdiv($width - strlen($text) * $cw, 2));
+        $this->line("TEXT {$x},{$y},\"{$font}\",0,{$mul},{$mul},\"{$text}\"");
+
+        return $ch;
+    }
+
+    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void
+    {
+        $value = self::plain($value);
+        $this->line("BARCODE {$x},{$y},\"128\",{$height},".($readable ? 1 : 0).",0,{$narrow},{$narrow},\"{$value}\"");
+    }
+}

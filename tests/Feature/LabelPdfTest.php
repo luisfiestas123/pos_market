@@ -344,8 +344,8 @@ class LabelPdfTest extends TestCase
         $this->actingAs($this->user('manager'))->get(route('labels.index'))
             ->assertOk()
             ->assertSee('Etiquetas de código de barras')
-            ->assertSee('Ticketera térmica')
-            ->assertSee('Rollo de etiquetas')
+            ->assertSee('Se imprime en')
+            ->assertDontSee('Ticketera térmica')
             ->assertSee('Hoja A4')
             ->assertSee('Fecha y hora de impresión');
     }

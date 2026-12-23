@@ -54,61 +54,29 @@
                 </div>
             </section>
 
-            {{-- 2. Papel y diseño --}}
+            {{-- 2. Impresora y diseño --}}
             <section class="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-                <h3 class="mb-3 font-semibold text-ink">2. Papel y diseño</h3>
+                <h3 class="mb-3 font-semibold text-ink">2. Impresión</h3>
 
-                <div class="grid grid-cols-3 gap-2">
-                    <button type="button" @click="setMedia('thermal')"
-                            :class="opt.media === 'thermal' ? 'border-2 border-indigo-500 bg-indigo-50' : 'border border-stone-300'" class="rounded-lg px-1 py-2 text-sm font-medium">Ticketera térmica</button>
-                    <button type="button" @click="setMedia('roll')"
-                            :class="opt.media === 'roll' ? 'border-2 border-indigo-500 bg-indigo-50' : 'border border-stone-300'" class="rounded-lg px-1 py-2 text-sm font-medium">Rollo de etiquetas</button>
-                    <button type="button" @click="setMedia('sheet')"
-                            :class="opt.media === 'sheet' ? 'border-2 border-indigo-500 bg-indigo-50' : 'border border-stone-300'" class="rounded-lg px-1 py-2 text-sm font-medium">Hoja A4</button>
+                <div class="rounded-lg bg-stone-50 p-3 text-sm">
+                    <p class="text-gray-500">Se imprime en</p>
+                    <p class="font-medium text-ink">{{ $paper['summary'] }}</p>
+                    @if ($paper['where'])
+                        <p class="text-xs text-gray-500">Conexión: {{ $paper['where'] }}</p>
+                    @endif
+                    @if (auth()->user()->role->value === 'admin')
+                        <a href="{{ route('printer.edit', ['tab' => 'label']) }}" class="mt-1 inline-block text-xs font-medium text-indigo-600 underline">Cambiar en Ajustes → Impresoras</a>
+                    @else
+                        <p class="mt-1 text-xs text-gray-500">La impresora y el rollo los configura el administrador en Ajustes → Impresoras.</p>
+                    @endif
                 </div>
 
-                {{-- Ticketera térmica --}}
-                <div x-show="opt.media === 'thermal'" class="mt-3 space-y-3">
-                    <div class="grid grid-cols-2 gap-3">
-                        <label class="text-sm">Ancho del papel
-                            <select x-model.number="opt.paper_width" @change="applyThermal()" class="mt-1 w-full rounded-lg border-stone-300 text-sm">
-                                <option value="80">80 mm (la más común)</option>
-                                <option value="58">58 mm</option>
-                            </select>
-                        </label>
-                        <label class="text-sm">Ancho imprimible (mm)
-                            <input type="number" step="0.1" min="30" max="80" x-model.number="opt.w" class="mt-1 w-full rounded-lg border-stone-300 text-sm">
-                        </label>
-                    </div>
-                    <p class="text-xs text-gray-500">Cada etiqueta sale como un ticket independiente, del ancho del papel y con el largo justo para lo que lleva. El ancho imprimible es el que informa tu impresora (72 mm en una de 80 mm, 48 mm en una de 58 mm).</p>
-                    <div class="rounded-lg bg-stone-50 p-3 text-xs text-gray-600">
-                        <p class="font-medium text-gray-700">Para que corte el papel entre etiquetas</p>
-                        <p class="mt-1">En Windows, abre las preferencias de tu ticketera y elige "cortar el papel después de cada página". Al imprimir el PDF, usa tamaño de papel de rollo (80 mm), escala 100 % y márgenes en ninguno.</p>
-                    </div>
-                </div>
-
-                {{-- Rollo --}}
-                <div x-show="opt.media === 'roll'" class="mt-3 space-y-3">
-                    <label class="block text-sm">Tamaño de la etiqueta
-                        <select x-model="rollPreset" @change="applyRoll()" class="mt-1 w-full rounded-lg border-stone-300 text-sm">
-                            <option value="40x25">40 x 25 mm</option>
-                            <option value="50x30">50 x 30 mm</option>
-                            <option value="60x40">60 x 40 mm</option>
-                            <option value="100x50">100 x 50 mm</option>
-                            <option value="custom">Otro tamaño…</option>
-                        </select>
-                    </label>
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <label class="text-sm">Ancho (mm)<input type="number" step="0.1" min="15" x-model.number="opt.w" @input="rollPreset = 'custom'" class="mt-1 w-full rounded-lg border-stone-300 text-sm"></label>
-                        <label class="text-sm">Alto (mm)<input type="number" step="0.1" min="10" x-model.number="opt.h" @input="rollPreset = 'custom'" class="mt-1 w-full rounded-lg border-stone-300 text-sm"></label>
-                        <label class="text-sm">Por fila<input type="number" min="1" max="4" x-model.number="opt.cols" class="mt-1 w-full rounded-lg border-stone-300 text-sm"></label>
-                        <label class="text-sm">Separación (mm)<input type="number" step="0.1" min="0" x-model.number="opt.gap_x" class="mt-1 w-full rounded-lg border-stone-300 text-sm"></label>
-                    </div>
-                    <p class="text-xs text-gray-500">"Por fila" es cuántas etiquetas van lado a lado en tu rollo (1, 2 o 3). Cada fila sale como una página del tamaño exacto de la etiqueta. Para una ticketera térmica usa la opción "Ticketera térmica".</p>
-                </div>
-
-                {{-- Hoja A4 --}}
-                <div x-show="opt.media === 'sheet'" class="mt-3 space-y-3">
+                {{-- Hoja A4: con una impresora normal, sin pasar por la impresora de stickers --}}
+                <label class="mt-3 flex items-center gap-2 text-sm">
+                    <input type="checkbox" x-model="useSheet" class="rounded border-stone-300">
+                    Imprimir en hoja A4 de etiquetas con una impresora normal
+                </label>
+                <div x-show="useSheet" x-cloak class="mt-3 space-y-3">
                     <label class="block text-sm">Tipo de hoja
                         <select x-model="sheetPreset" @change="applySheet()" class="mt-1 w-full rounded-lg border-stone-300 text-sm">
                             <option value="3x8">3 x 8 (24 etiquetas de 70 x 37 mm)</option>
@@ -139,22 +107,22 @@
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_category" class="rounded border-stone-300"> {{ config('casamarket.parts_catalog') ? 'Marca y modelo de la moto' : 'Categoría' }}</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_code" class="rounded border-stone-300"> Número del código bajo las barras</label>
                         <label class="flex items-center gap-2"><input type="checkbox" x-model="opt.show_price" class="rounded border-stone-300"> Precio de venta</label>
-                        <label class="flex items-center gap-2" x-show="opt.media === 'thermal'"><input type="checkbox" x-model="opt.show_border" class="rounded border-stone-300"> Borde punteado para cortar</label>
+                        <label class="flex items-center gap-2" x-show="!useSheet && paper.media === 'thermal'"><input type="checkbox" x-model="opt.show_border" class="rounded border-stone-300"> Borde punteado para cortar</label>
                     </div>
                     <p class="pt-1 text-xs text-gray-500">La fecha y hora son las del momento en que generas el PDF: sirven para saber cuándo se imprimió cada lote. En etiquetas pequeñas, cuantos más datos marques, más chica sale la letra.</p>
                 </div>
 
                 <div class="mt-5 flex flex-wrap gap-2">
-                    <button type="button" @click="printDirect(false)" :disabled="busy || !items.length || total > 1000"
-                            class="rounded-lg bg-green-600 px-5 py-2.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50" x-text="busy ? 'Enviando…' : 'Imprimir en ticketera'"></button>
-                    <button type="button" @click="printDirect(true)" :disabled="busy || !items.length"
+                    <button type="button" x-show="paper.direct && !useSheet" @click="printDirect(false)" :disabled="busy || !items.length || total > 1000"
+                            class="rounded-lg bg-green-600 px-5 py-2.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50" x-text="busy ? 'Enviando…' : 'Imprimir directo'"></button>
+                    <button type="button" x-show="paper.direct && !useSheet" @click="printDirect(true)" :disabled="busy || !items.length"
                             class="rounded-lg border border-green-600 bg-white px-5 py-2.5 font-medium text-green-700 hover:bg-green-50 disabled:opacity-50">Probar 1 por producto</button>
                     <button type="button" @click="generate(false)" :disabled="busy || !items.length || total > 1000"
                             class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50" x-text="busy ? 'Generando…' : 'Generar PDF'"></button>
                     <button type="button" @click="generate(true)" :disabled="busy || !items.length"
                             class="rounded-lg border border-stone-300 bg-white px-5 py-2.5 font-medium text-gray-700 hover:bg-stone-50 disabled:opacity-50">Vista previa (1 por producto)</button>
                 </div>
-                <p class="mt-2 text-xs text-gray-500">«Imprimir en ticketera» envía las etiquetas directo a la impresora configurada en Ajustes → Impresora{{ auth()->user()->role->value === 'admin' ? '' : ' (la configura el administrador)' }}. Usa los datos marcados arriba; el papel y el corte los define esa configuración.</p>
+                <p class="mt-2 text-xs text-gray-500">«Imprimir directo» envía las etiquetas a la impresora de stickers de Ajustes → Impresoras{{ auth()->user()->role->value === 'admin' ? '' : ' (la configura el administrador)' }}. El PDF también usa la medida de esa impresora, salvo que marques la hoja A4.</p>
                 <p class="mt-2 text-xs text-gray-500">El PDF se abre en otra pestaña. Al imprimirlo, elige escala 100 % (sin "ajustar a la página") para que las medidas sean exactas.</p>
             </section>
         </div>
@@ -164,12 +132,12 @@
         function labels() {
             return {
                 q: '', results: [], items: @js($items), busy: false, error: '', ok: '',
-                rollPreset: '50x30', sheetPreset: '3x8',
+                sheetPreset: '3x8', useSheet: false,
+                paper: @js($paper),
                 opt: {
-                    media: 'thermal', paper_width: 80, w: 72, h: 50, cols: 1, rows: 1, gap_x: 0, gap_y: 0, margin_x: 0, margin_y: 0,
+                    cols: 3, rows: 8, w: 70, h: 37, gap_x: 0, gap_y: 0, margin_x: 0, margin_y: 0,
                     show_store: true, show_datetime: true, show_name: true, show_category: true, show_code: true, show_price: true, show_border: true,
                 },
-                rollPresets: { '40x25': [40, 25], '50x30': [50, 30], '60x40': [60, 40], '100x50': [100, 50] },
                 sheetPresets: {
                     '3x8': { cols: 3, rows: 8, w: 70, h: 37, margin_x: 0, margin_y: 0, gap_x: 0, gap_y: 0 },
                     '4x10': { cols: 4, rows: 10, w: 52.5, h: 29.7, margin_x: 0, margin_y: 0, gap_x: 0, gap_y: 0 },
@@ -177,21 +145,31 @@
                 },
 
                 init() {
-                    // Se recuerda el último papel y diseño usado
+                    // Se recuerda qué lleva la etiqueta y la hoja A4; el rollo sale de Ajustes → Impresoras
                     try {
-                        const saved = JSON.parse(localStorage.getItem('label_opts_v2') || 'null');
+                        const saved = JSON.parse(localStorage.getItem('label_opts_v3') || 'null');
                         if (saved && saved.opt) {
                             this.opt = { ...this.opt, ...saved.opt };
-                            this.rollPreset = saved.rollPreset || this.rollPreset;
                             this.sheetPreset = saved.sheetPreset || this.sheetPreset;
+                            this.useSheet = !!saved.useSheet;
                         }
                     } catch (e) {}
                     this.$watch('opt', () => this.save());
-                    this.$watch('rollPreset', () => this.save());
                     this.$watch('sheetPreset', () => this.save());
+                    this.$watch('useSheet', () => this.save());
                 },
                 save() {
-                    try { localStorage.setItem('label_opts_v2', JSON.stringify({ opt: this.opt, rollPreset: this.rollPreset, sheetPreset: this.sheetPreset })); } catch (e) {}
+                    try { localStorage.setItem('label_opts_v3', JSON.stringify({ opt: this.opt, sheetPreset: this.sheetPreset, useSheet: this.useSheet })); } catch (e) {}
+                },
+
+                /** Medidas del PDF: la hoja A4 elegida aquí, o el papel de la impresora de stickers. */
+                pdfOptions() {
+                    if (this.useSheet) return { ...this.opt, media: 'sheet' };
+                    const p = this.paper;
+                    return {
+                        ...this.opt, media: p.media, w: p.w, h: p.h, cols: p.cols, rows: 1, gap_x: p.gap_x, gap_y: 0, margin_x: 0, margin_y: 0,
+                        ...(p.paper_width ? { paper_width: p.paper_width } : {}),
+                    };
                 },
 
                 get total() { return this.items.reduce((s, i) => s + (parseInt(i.qty) || 0), 0); },
@@ -208,30 +186,6 @@
                     this.q = ''; this.results = [];
                 },
 
-                // Al cambiar de papel se ajustan las medidas y los datos que normalmente lleva cada tipo
-                setMedia(m) {
-                    this.opt.media = m;
-                    if (m === 'thermal') {
-                        this.applyThermal();
-                        this.opt.show_store = true; this.opt.show_datetime = true; this.opt.show_category = true;
-                    } else {
-                        m === 'roll' ? this.applyRoll() : this.applySheet();
-                        this.opt.show_store = false; this.opt.show_datetime = false; this.opt.show_category = @js((bool) config('casamarket.parts_catalog'));
-                    }
-                },
-                applyThermal() {
-                    this.opt.cols = 1; this.opt.rows = 1;
-                    this.opt.gap_x = 0; this.opt.gap_y = 0; this.opt.margin_x = 0; this.opt.margin_y = 0;
-                    this.opt.w = this.opt.paper_width === 58 ? 48 : 72;
-                    this.opt.h = 50; // el largo real lo calcula el servidor según lo que se imprima
-                },
-                applyRoll() {
-                    const p = this.rollPresets[this.rollPreset];
-                    if (!p) return;
-                    this.opt.w = p[0]; this.opt.h = p[1];
-                    this.opt.rows = 1; this.opt.margin_x = 0; this.opt.margin_y = 0; this.opt.gap_y = 0;
-                    if (this.opt.cols > 4) this.opt.cols = 1;
-                },
                 applySheet() {
                     const p = this.sheetPresets[this.sheetPreset];
                     if (p) Object.assign(this.opt, p);
@@ -272,7 +226,7 @@
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
                             body: JSON.stringify({
-                                ...this.opt,
+                                ...this.pdfOptions(),
                                 preview,
                                 items: this.items.map(i => ({ product_id: i.id, qty: Math.max(1, parseInt(i.qty) || 1) })),
                             }),

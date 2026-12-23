@@ -67,7 +67,7 @@ class SaleController extends Controller
             'print_url' => route('sales.print', $sale),
             // Si en Ajustes → Impresora está activada la impresión automática, la caja imprime en la ticketera en vez de abrir el PDF
             'auto_print' => (function () {
-                $setting = PrinterSetting::current();
+                $setting = PrinterSetting::forReceipts();
 
                 return $setting->auto_print_receipt && $setting->isConfigured();
             })(),

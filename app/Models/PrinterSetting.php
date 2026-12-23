@@ -4,15 +4,69 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Configuración de una impresora. Hay dos, una por uso:
+ *  - receipt: la ticketera de los comprobantes (ESC/POS, papel continuo).
+ *  - label:   la impresora de stickers (TSPL, ZPL, EPL) o una ticketera que imprime etiquetas en papel continuo.
+ */
 class PrinterSetting extends Model
 {
+    public const PURPOSES = ['receipt' => 'Impresora de tickets', 'label' => 'Impresora de stickers'];
+
     public const CONNECTIONS = [
         'network' => 'Red (IP del equipo, puerto 9100)',
         'windows' => 'USB: impresora instalada en Windows y compartida',
-        'serial' => 'Puerto COM / Bluetooth / LPT / archivo',
-        'browser' => 'Solo desde el navegador (sistema en la web)',
+        'serial' => 'Puerto COM / Bluetooth de la PC / LPT / archivo',
         'rawbt' => 'Bluetooth de la tablet o celular (app RawBT)',
+        'browser' => 'Sin conexión directa: imprimir el PDF desde el navegador',
     ];
+
+    /** Solo para la impresora de stickers: usar la misma ticketera de los comprobantes. */
+    public const SAME_AS_RECEIPT = 'receipt';
+
+    /** Lenguajes de las impresoras de stickers, con modelos de ejemplo. */
+    public const LANGUAGES = [
+        'tspl' => ['TSPL', 'Xprinter (XP-360B, 365B, 420B, 460B, 470B), YHD-420B, TSC, Gprinter, HPRT, Beeprt, iDPRT, Munbyn y casi todas las chinas'],
+        'zpl' => ['ZPL', 'Zebra (ZD, GK, GC, GX, ZT, ZQ), Honeywell, Datamax, Godex y otras en modo ZPL'],
+        'epl' => ['EPL', 'Zebra antiguas (LP 2844, TLP 2844, LP 2824) y equipos en modo EPL'],
+        'escpos' => ['Ticketera', 'Una ticketera de papel continuo: cada etiqueta sale como un ticket corto'],
+    ];
+
+    /** Tipo de rollo: cómo detecta la impresora dónde empieza cada sticker. */
+    public const MEDIA = [
+        'gap' => 'Stickers con espacio entre ellos (lo más común)',
+        'mark' => 'Con marca negra atrás',
+        'continuous' => 'Papel continuo sin separación',
+    ];
+
+    /**
+     * Rollos de stickers más vendidos: nombre, ancho y alto en mm, stickers por fila y separación entre columnas (mm).
+     * La clave se guarda como referencia; las medidas quedan en los campos y se pueden ajustar.
+     */
+    public const ROLLS = [
+        '30x20' => ['30 × 20 mm', 30, 20, 1, 0],
+        '32x25' => ['32 × 25 mm', 32, 25, 1, 0],
+        '40x25' => ['40 × 25 mm', 40, 25, 1, 0],
+        '40x30' => ['40 × 30 mm', 40, 30, 1, 0],
+        '50x25' => ['50 × 25 mm', 50, 25, 1, 0],
+        '50x30' => ['50 × 30 mm', 50, 30, 1, 0],
+        '50x40' => ['50 × 40 mm', 50, 40, 1, 0],
+        '57x32' => ['57 × 32 mm', 57, 32, 1, 0],
+        '60x40' => ['60 × 40 mm', 60, 40, 1, 0],
+        '76x50' => ['76 × 50 mm', 76, 50, 1, 0],
+        '80x50' => ['80 × 50 mm', 80, 50, 1, 0],
+        '100x50' => ['100 × 50 mm', 100, 50, 1, 0],
+        '100x100' => ['100 × 100 mm', 100, 100, 1, 0],
+        '100x150' => ['100 × 150 mm (envíos)', 100, 150, 1, 0],
+        '33x25x2' => ['33 × 25 mm, 2 por fila', 33, 25, 2, 2],
+        '40x30x2' => ['40 × 30 mm, 2 por fila', 40, 30, 2, 2],
+        '50x25x2' => ['50 × 25 mm, 2 por fila', 50, 25, 2, 2],
+        '30x20x3' => ['30 × 20 mm, 3 por fila', 30, 20, 3, 2],
+        '32x25x3' => ['32 × 25 mm, 3 por fila', 32, 25, 3, 2],
+        '25x15x4' => ['25 × 15 mm, 4 por fila', 25, 15, 4, 1],
+    ];
+
+    public const DPIS = [203 => '203 dpi (8 puntos por mm, la mayoría)', 300 => '300 dpi (12 puntos por mm)'];
 
     public const PAPERS = ['58' => '58 mm (32 columnas)', '80' => '80 mm (48 columnas)', 'custom' => 'Personalizado'];
 
@@ -29,23 +83,50 @@ class PrinterSetting extends Model
     // Ojo: «connection» es también una propiedad interna de Eloquent (la conexión de base de datos).
     // Dentro de esta clase se lee siempre con getAttribute('connection') para obtener el valor de la columna.
     protected $fillable = [
-        'connection', 'host', 'port', 'share_name', 'device', 'baud', 'paper', 'columns', 'dots',
-        'codepage', 'cut_mode', 'feed_before_cut', 'copies', 'auto_print_receipt',
-        'pdf_sheet_mm',
+        'purpose', 'connection', 'host', 'port', 'share_name', 'device', 'baud', 'paper', 'columns', 'dots',
+        'codepage', 'cut_mode', 'feed_before_cut', 'copies', 'auto_print_receipt', 'pdf_sheet_mm',
+        'language', 'roll', 'label_width', 'label_height', 'label_gap', 'label_cols', 'label_col_gap', 'media_type',
+        'dpi', 'density', 'speed', 'offset_x', 'offset_y', 'label_rotate',
     ];
 
-    protected $casts = ['auto_print_receipt' => 'boolean'];
+    protected $casts = ['auto_print_receipt' => 'boolean', 'label_rotate' => 'boolean'];
 
-    /** La configuración única de la impresora (se crea con valores por defecto la primera vez). */
-    public static function current(): self
+    public const DEFAULTS = [
+        'connection' => 'network', 'port' => 9100, 'baud' => 9600, 'paper' => '80', 'columns' => 48, 'dots' => 576,
+        'codepage' => 'cp858', 'cut_mode' => 'partial', 'feed_before_cut' => 3, 'copies' => 1, 'auto_print_receipt' => false,
+        'pdf_sheet_mm' => 210, 'language' => 'escpos', 'roll' => '50x30', 'label_width' => 50, 'label_height' => 30, 'label_gap' => 2,
+        'label_cols' => 1, 'label_col_gap' => 0, 'media_type' => 'gap', 'dpi' => 203, 'density' => 8, 'speed' => 4,
+        'offset_x' => 0, 'offset_y' => 0, 'label_rotate' => false,
+    ];
+
+    /** La impresora de los comprobantes (si no se configuró, valores por defecto). */
+    public static function forReceipts(): self
     {
-        return static::query()->first() ?? new static([
-            'connection' => 'network', 'port' => 9100, 'baud' => 9600, 'paper' => '80', 'columns' => 48, 'dots' => 576,
-            'codepage' => 'cp858', 'cut_mode' => 'partial', 'feed_before_cut' => 3, 'copies' => 1, 'auto_print_receipt' => false,
-        ]);
+        return static::query()->where('purpose', 'receipt')->first() ?? new static(['purpose' => 'receipt'] + self::DEFAULTS);
     }
 
-    /** Columnas y puntos reales según el papel elegido. */
+    /** Lo guardado para la impresora de stickers, sin resolver «la misma de tickets». */
+    public static function labelProfile(): self
+    {
+        return static::query()->where('purpose', 'label')->first()
+            ?? new static(['purpose' => 'label', 'connection' => self::SAME_AS_RECEIPT, 'language' => 'tspl'] + self::DEFAULTS);
+    }
+
+    /** La impresora que imprime los stickers: la propia o, si así se eligió, la ticketera de los comprobantes. */
+    public static function forLabels(): self
+    {
+        $profile = static::labelProfile();
+
+        return $profile->getAttribute('connection') === self::SAME_AS_RECEIPT ? static::forReceipts() : $profile;
+    }
+
+    /** Compatibilidad: la impresora de comprobantes. */
+    public static function current(): self
+    {
+        return static::forReceipts();
+    }
+
+    /** Columnas y puntos reales según el papel elegido (ticketera). */
     public function layout(): array
     {
         return match ($this->paper) {
@@ -65,6 +146,12 @@ class PrinterSetting extends Model
     public function pdfSheetMm(): int
     {
         return (int) $this->pdf_sheet_mm ?: 210;
+    }
+
+    /** Impresora de stickers con lenguaje propio (TSPL, ZPL o EPL): no imprime comprobantes. */
+    public function isLabelPrinter(): bool
+    {
+        return in_array($this->language, ['tspl', 'zpl', 'epl'], true);
     }
 
     public function isConfigured(): bool

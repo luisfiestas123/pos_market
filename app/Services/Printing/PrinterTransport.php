@@ -22,7 +22,7 @@ class PrinterTransport
     public function send(PrinterSetting $s, string $data): void
     {
         if (! $s->isConfigured()) {
-            throw new PrinterException('La impresora aún no está configurada. Ve a Ajustes → Impresora.');
+            throw new PrinterException('La impresora aún no está configurada. Ve a Ajustes → Impresoras.');
         }
 
         match ($s->connection) {
@@ -89,7 +89,7 @@ class PrinterTransport
 
         $handle = @fopen($target, 'wb');
         if (! $handle) {
-            throw new PrinterException("No se pudo abrir «{$device}». Revisa el nombre del puerto (por ejemplo COM3) y que ningún otro programa lo esté usando. Este puerto es de la PC donde corre el sistema: si la ticketera Bluetooth está vinculada a la tablet o al celular, elige «Bluetooth de la tablet o celular (app RawBT)» en Ajustes → Impresora.");
+            throw new PrinterException("No se pudo abrir «{$device}». Revisa el nombre del puerto (por ejemplo COM3) y que ningún otro programa lo esté usando. Este puerto es de la PC donde corre el sistema: si la ticketera Bluetooth está vinculada a la tablet o al celular, elige «Bluetooth de la tablet o celular (app RawBT)» en Ajustes → Impresoras.");
         }
 
         try {
