@@ -15,7 +15,7 @@ class SupplierController extends Controller
         $term = $request->string('q')->toString();
 
         $suppliers = Supplier::query()
-            ->when($term, fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('ruc', $term))
+            ->when($term, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.addcslashes($term, '%_\\').'%')->orWhere('ruc', $term)))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();

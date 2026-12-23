@@ -78,12 +78,12 @@
         @if ($history->isNotEmpty())
             <div class="rounded bg-white p-4 shadow">
                 <h3 class="mb-2 font-semibold">Últimos cierres</h3>
-                <table class="w-full text-sm">
+                <table class="cards w-full text-sm">
                     <thead class="text-left"><tr><th>Cierre</th><th>Cajero</th><th class="text-right">Esperado</th><th class="text-right">Contado</th><th class="text-right">Dif.</th></tr></thead>
                     <tbody>@foreach ($history as $h)
-                        <tr class="border-t"><td class="py-1">{{ $h->closed_at->format('d/m H:i') }}</td><td>{{ $h->user->name }}</td>
-                            <td class="text-right">{{ number_format($h->expected_amount, 2) }}</td><td class="text-right">{{ number_format($h->closing_amount, 2) }}</td>
-                            <td class="text-right {{ $h->difference != 0 ? 'font-semibold text-red-600' : '' }}">{{ number_format($h->difference, 2) }}</td></tr>
+                        <tr class="border-t"><td class="card-title py-1">{{ $h->closed_at->format('d/m H:i') }}</td><td data-label="Cajero">{{ $h->user->name }}</td>
+                            <td class="text-right" data-label="Esperado">{{ number_format($h->expected_amount, 2) }}</td><td class="text-right" data-label="Contado">{{ number_format($h->closing_amount, 2) }}</td>
+                            <td data-label="Diferencia" class="text-right {{ $h->difference != 0 ? 'font-semibold text-red-600' : '' }}">{{ number_format($h->difference, 2) }}</td></tr>
                     @endforeach</tbody>
                 </table>
             </div>

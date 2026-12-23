@@ -11,13 +11,16 @@
             </form>
         @endif
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <form class="flex gap-2">
-                <input name="q" value="{{ request('q') }}" placeholder="Nombre, código o barras" class="rounded border-gray-300">
-                <select name="category" class="rounded border-gray-300">
+            <form class="flex w-full flex-wrap gap-2 sm:w-auto">
+                <input type="search" name="q" value="{{ request('q') }}" placeholder="Nombre, código o barras" aria-label="Buscar" class="min-w-0 flex-1 basis-48 rounded border-gray-300">
+                <select name="category" aria-label="Categoría" class="min-w-0 flex-1 rounded border-gray-300 sm:flex-none">
                     <option value="">Todas</option>
                     @foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ $c->name }}</option>@endforeach
                 </select>
-                <button class="rounded bg-gray-800 px-3 text-white">Buscar</button>
+                <select name="state" aria-label="Estado" class="min-w-0 flex-1 rounded border-gray-300 sm:flex-none">
+                    @foreach (["" => "Todos", "low" => "Poco stock", "inactive" => "Inactivos"] as $k => $v)<option value="{{ $k }}" @selected(request('state') === $k)>{{ $v }}</option>@endforeach
+                </select>
+                <button class="rounded bg-gray-800 px-4 py-2 text-white">Buscar</button>
             </form>
             <div class="flex flex-wrap gap-2">
                 @if (config('casamarket.parts_catalog'))
@@ -30,7 +33,7 @@
             </div>
         </div>
         <div class="overflow-x-auto rounded bg-white shadow">
-            <table class="w-full text-sm">
+            <table class="cards w-full text-sm">
                 <thead class="bg-gray-50 text-left"><tr>
                     <th class="p-2">Código</th><th>Producto</th><th>Categoría</th>
                     <th class="text-right">Costo</th><th class="text-right">Precio</th><th class="text-right">Stock</th><th></th>
@@ -39,8 +42,8 @@
                 @forelse ($products as $p)
                     @php($stock = (float) ($p->stocks->first()->quantity ?? 0))
                     <tr class="border-t">
-                        <td class="p-2">{{ $p->code }}@if ($p->barcode && $p->barcode !== $p->code)<span class="block text-xs text-gray-500">{{ $p->barcode }}</span>@endif</td>
-                        <td>
+                        <td class="p-2" data-label="Código">{{ $p->code }}@if ($p->barcode && $p->barcode !== $p->code)<span class="block text-xs text-gray-500">{{ $p->barcode }}</span>@endif</td>
+                        <td class="card-title">
                             <div class="flex items-center gap-3 py-1">
                                 @if ($p->image_url)
                                     <img src="{{ $p->image_url }}" alt="" loading="lazy" class="h-10 w-10 flex-none rounded border bg-white object-contain">
@@ -51,11 +54,11 @@
                                     @if ($p->fitments->isNotEmpty())<span class="block text-xs text-gray-500">{{ $p->fitmentLabel() }}</span>@endif</span>
                             </div>
                         </td>
-                        <td>{{ $p->category?->name }}</td>
-                        <td class="text-right">{{ number_format($p->cost_price, 2) }}</td>
-                        <td class="text-right">{{ number_format($p->sale_price, 2) }}@if ($p->hasWholesalePrice())<div class="text-xs text-gray-500">Mayor: {{ number_format($p->wholesale_price, 2) }}</div>@endif</td>
-                        <td class="text-right {{ $p->track_stock && $stock <= $p->min_stock ? 'font-bold text-red-600' : '' }}">{{ $p->track_stock ? $stock + 0 : '—' }}</td>
-                        <td class="space-x-2 p-2 text-right">
+                        <td data-label="Categoría">{{ $p->category?->name ?: '—' }}</td>
+                        <td class="text-right" data-label="Costo">{{ number_format($p->cost_price, 2) }}</td>
+                        <td class="text-right" data-label="Precio">{{ number_format($p->sale_price, 2) }}@if ($p->hasWholesalePrice())<div class="text-xs text-gray-500">Mayor: {{ number_format($p->wholesale_price, 2) }}</div>@endif</td>
+                        <td data-label="Stock" class="text-right {{ $p->track_stock && $stock <= $p->min_stock ? 'font-bold text-red-600' : '' }}">{{ $p->track_stock ? $stock + 0 : '—' }}</td>
+                        <td class="card-actions space-x-2 p-2 text-right">
                             <a class="text-indigo-600" href="{{ route('products.edit', $p) }}">Editar</a>
                             <form class="inline" method="POST" action="{{ route('products.destroy', $p) }}" onsubmit="return confirm('¿Eliminar producto?')">
                                 @csrf @method('DELETE') <button class="text-red-600">Eliminar</button>
@@ -63,7 +66,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="p-4 text-center text-gray-500">Sin productos.</td></tr>
+                    <tr><td colspan="7" class="p-4 text-center text-gray-500">{{ request()->hasAny(['q', 'category', 'state']) ? 'Nada coincide con la búsqueda.' : 'Sin productos.' }}</td></tr>
                 @endforelse
                 </tbody>
             </table>

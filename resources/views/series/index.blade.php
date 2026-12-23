@@ -2,14 +2,14 @@
     <x-slot name="header"><h2 class="text-xl font-semibold">Series y correlativos</h2></x-slot>
     <div class="mx-auto max-w-3xl space-y-4 p-4">
         @include('partials.flash')
-        <table class="w-full rounded bg-white text-sm shadow">
+        <table class="cards w-full rounded bg-white text-sm shadow">
             <thead class="bg-gray-50 text-left"><tr><th class="p-2">Tipo</th><th>Serie</th><th class="text-right">Último N°</th><th>Estado</th><th></th></tr></thead>
             <tbody>@foreach ($series as $s)
                 <tr class="border-t">
-                    <td class="p-2">{{ $s->document_type->label() }}</td><td>{{ $s->series }}</td>
-                    <td class="text-right">{{ $s->correlative }}</td>
-                    <td>{!! $s->is_active ? '<span class="text-green-700">Activa</span>' : '<span class="text-gray-400">Inactiva</span>' !!}</td>
-                    <td class="p-2 text-right">@unless ($s->is_active)
+                    <td class="card-title p-2">{{ $s->document_type->label() }}</td><td data-label="Serie">{{ $s->series }}</td>
+                    <td class="text-right" data-label="Último N°">{{ $s->correlative }}</td>
+                    <td data-label="Estado">{!! $s->is_active ? '<span class="text-green-700">Activa</span>' : '<span class="text-gray-400">Inactiva</span>' !!}</td>
+                    <td class="card-actions p-2 text-right">@unless ($s->is_active)
                         <form method="POST" action="{{ route('series.activate', $s) }}">@csrf<button class="text-indigo-600">Activar</button></form>
                     @endunless</td>
                 </tr>

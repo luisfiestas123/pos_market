@@ -46,12 +46,23 @@ class InventoryController extends Controller
         return view('inventory.index', compact('products', 'valuation'));
     }
 
+    /** Fecha del filtro, solo si es válida (AAAA-MM-DD). */
+    private function date(Request $request, string $key): ?string
+    {
+        $value = $request->string($key)->toString();
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) ? $value : null;
+    }
+
     public function kardex(Request $request, Product $product): View
     {
         $movements = InventoryMovement::with('user')
             ->where('product_id', $product->id)
             ->where('branch_id', $request->user()->branch_id)
-            ->latest()->paginate(30);
+            ->when($request->filled('type'), fn ($q) => $q->where('type', $request->string('type')->toString()))
+            ->when($this->date($request, 'from'), fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+            ->when($this->date($request, 'to'), fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+            ->latest()->latest('id')->paginate(30)->withQueryString();
 
         return view('inventory.kardex', compact('product', 'movements'));
     }

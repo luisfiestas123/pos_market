@@ -15,7 +15,8 @@ class CustomerController extends Controller
         $term = $request->string('q')->toString();
 
         $customers = Customer::query()
-            ->when($term, fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('doc_number', $term))
+            ->when($term, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.addcslashes($term, '%_\\').'%')->orWhere('doc_number', $term)->orWhere('phone', 'like', '%'.addcslashes($term, '%_\\').'%')))
+            ->when($request->boolean('wholesale'), fn ($q) => $q->where('is_wholesale', true))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();

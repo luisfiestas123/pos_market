@@ -22,8 +22,15 @@ class PurchaseController extends Controller
     {
         $purchases = Purchase::with('supplier', 'user')
             ->where('branch_id', $request->user()->branch_id)
+            ->when(trim($request->string('q')->toString()) !== '', function ($q) use ($request) {
+                $like = '%'.addcslashes(trim($request->string('q')->toString()), '%_\\').'%';
+                $q->where(fn ($w) => $w->where('document_number', 'like', $like)->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', $like)->orWhere('ruc', 'like', $like)));
+            })
+            ->when(in_array($request->query('status'), ['received', 'voided'], true), fn ($q) => $request->query('status') === 'voided' ? $q->where('status', 'voided') : $q->where('status', '!=', 'voided'))
+            ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('from')), fn ($q) => $q->whereDate('purchase_date', '>=', $request->query('from')))
+            ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('to')), fn ($q) => $q->whereDate('purchase_date', '<=', $request->query('to')))
             ->latest('purchase_date')->latest('id')
-            ->paginate(20);
+            ->paginate(20)->withQueryString();
 
         return view('purchases.index', compact('purchases'));
     }

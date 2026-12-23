@@ -23,6 +23,9 @@ class ProductController extends Controller
             ->with(['category', 'fitments', 'stocks' => fn ($q) => $q->where('branch_id', $branchId)])
             ->search($request->string('q')->toString())
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->category))
+            ->when($request->query('state') === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($request->query('state') === 'low', fn ($q) => $q->where('track_stock', true)
+                ->whereRaw('COALESCE((SELECT quantity FROM product_stocks WHERE product_stocks.product_id = products.id AND product_stocks.branch_id = ?), 0) <= products.min_stock', [$branchId]))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();

@@ -29,21 +29,21 @@
 
         <div class="overflow-x-auto rounded-xl bg-white shadow">
             @if ($tab === 'sales')
-                <table class="w-full text-sm">
+                <table class="cards w-full text-sm">
                     <thead class="bg-gray-50 text-left"><tr><th class="p-3">Fecha</th><th class="p-3">Cliente</th><th class="p-3">Qué llevó</th><th class="p-3">Origen</th><th class="p-3">Pago</th><th class="p-3 text-right">Total</th><th class="p-3"></th></tr></thead>
                     <tbody>
                     @forelse ($rows as $s)
                         <tr class="border-t align-top {{ $s->status === 'voided' ? 'text-gray-500' : '' }}">
-                            <td class="whitespace-nowrap p-3">{{ $s->issue_date->format('d/m/Y') }}<span class="block text-xs text-gray-600">{{ substr($s->issue_time, 0, 5) }}</span></td>
-                            <td class="p-3">{{ $s->customer?->name }}<span class="block text-xs text-gray-600">Atendió {{ $s->user?->name }}</span></td>
-                            <td class="p-3">@foreach ($s->items->take(3) as $i)<span class="block">{{ $i->quantity + 0 }} × {{ $i->description }}</span>@endforeach @if ($s->items->count() > 3)<span class="text-xs text-gray-600">y {{ $s->items->count() - 3 }} más</span>@endif</td>
-                            <td class="whitespace-nowrap p-3">@if ($s->order)<a class="text-indigo-600 underline" href="{{ route('orders.show', $s->order) }}">Pedido {{ $s->order->number }}</a>@else Venta rápida @endif
+                            <td class="whitespace-nowrap p-3" data-label="Fecha">{{ $s->issue_date->format('d/m/Y') }} <span class="text-xs text-gray-600 sm:block">{{ substr($s->issue_time, 0, 5) }}</span></td>
+                            <td class="card-title p-3">{{ $s->customer?->name }}<span class="block text-xs text-gray-600">Atendió {{ $s->user?->name }}</span></td>
+                            <td class="p-3" data-label="Llevó">@foreach ($s->items->take(3) as $i)<span class="block">{{ $i->quantity + 0 }} × {{ $i->description }}</span>@endforeach @if ($s->items->count() > 3)<span class="text-xs text-gray-600">y {{ $s->items->count() - 3 }} más</span>@endif</td>
+                            <td class="whitespace-nowrap p-3" data-label="Origen">@if ($s->order)<a class="text-indigo-600 underline" href="{{ route('orders.show', $s->order) }}">Pedido {{ $s->order->number }}</a>@else Venta rápida @endif
                                 @if ($electronic && $s->document_type->value !== 'ticket')<span class="block text-xs text-gray-600">SUNAT: {{ ['accepted' => 'aceptado', 'pending' => 'pendiente', 'rejected' => 'rechazado', 'error' => 'error', 'not_applicable' => '—'][$s->sunat_status->value] }}</span>@endif</td>
-                            <td class="p-3">@if ($s->order){{ $s->order->balance() > 0 ? 'Falta '.$money($s->order->balance()) : 'Pagado' }}@else{{ $s->payments->map(fn ($p) => $methods[$p->method->value] ?? $p->method->value)->unique()->implode(' + ') ?: '—' }}@endif</td>
-                            <td class="whitespace-nowrap p-3 text-right font-semibold">{{ $money($s->total) }}
+                            <td class="p-3" data-label="Pago">@if ($s->order){{ $s->order->balance() > 0 ? 'Falta '.$money($s->order->balance()) : 'Pagado' }}@else{{ $s->payments->map(fn ($p) => $methods[$p->method->value] ?? $p->method->value)->unique()->implode(' + ') ?: '—' }}@endif</td>
+                            <td class="whitespace-nowrap p-3 text-right font-semibold" data-label="Total">{{ $money($s->total) }}
                                 @if ($s->status === 'voided')<span class="block text-xs font-normal text-red-700">Anulada</span>@endif
                                 @if ($s->discount_amount > 0)<span class="block text-xs font-normal text-amber-800">Desc. {{ $money($s->discount_amount) }}</span>@endif</td>
-                            <td class="whitespace-nowrap p-3 text-right"><a class="text-indigo-600 underline" href="{{ route('sales.show', $s) }}">{{ $s->full_number }}</a></td>
+                            <td class="card-actions whitespace-nowrap p-3 text-right"><a class="text-indigo-600 underline" href="{{ route('sales.show', $s) }}">{{ $s->full_number }}</a></td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="p-6 text-center text-gray-600">No hay ventas con este filtro.</td></tr>
@@ -51,17 +51,17 @@
                     </tbody>
                 </table>
             @else
-                <table class="w-full text-sm">
+                <table class="cards w-full text-sm">
                     <thead class="bg-gray-50 text-left"><tr><th class="p-3">Fecha</th><th class="p-3">Cliente</th><th class="p-3">Por</th><th class="p-3">Medio</th><th class="p-3">Cobró</th><th class="p-3 text-right">Monto</th></tr></thead>
                     <tbody>
                     @forelse ($rows as $p)
                         <tr class="border-t">
-                            <td class="whitespace-nowrap p-3">{{ \Illuminate\Support\Carbon::parse($p->paid_at)->format('d/m/Y H:i') }}</td>
-                            <td class="p-3">{{ $p->customer ?? '—' }}</td>
-                            <td class="whitespace-nowrap p-3">@if ($p->order_id)<a class="text-indigo-600 underline" href="{{ route('orders.show', $p->order_id) }}">Pedido {{ sprintf('P-%06d', $p->order_id) }}</a>@else<a class="text-indigo-600 underline" href="{{ route('sales.show', $p->sale_id) }}">Venta rápida</a>@endif</td>
-                            <td class="p-3">{{ $methods[$p->method] ?? $p->method }}</td>
-                            <td class="p-3">{{ $p->seller }}</td>
-                            <td class="whitespace-nowrap p-3 text-right font-semibold">{{ $money($p->amount) }}</td>
+                            <td class="whitespace-nowrap p-3" data-label="Fecha">{{ \Illuminate\Support\Carbon::parse($p->paid_at)->format('d/m/Y H:i') }}</td>
+                            <td class="card-title p-3">{{ $p->customer ?? '—' }}</td>
+                            <td class="whitespace-nowrap p-3" data-label="Por">@if ($p->order_id)<a class="text-indigo-600 underline" href="{{ route('orders.show', $p->order_id) }}">Pedido {{ sprintf('P-%06d', $p->order_id) }}</a>@else<a class="text-indigo-600 underline" href="{{ route('sales.show', $p->sale_id) }}">Venta rápida</a>@endif</td>
+                            <td class="p-3" data-label="Medio">{{ $methods[$p->method] ?? $p->method }}</td>
+                            <td class="p-3" data-label="Cobró">{{ $p->seller }}</td>
+                            <td class="whitespace-nowrap p-3 text-right font-semibold" data-label="Monto">{{ $money($p->amount) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="p-6 text-center text-gray-600">No hay cobros con este filtro.</td></tr>

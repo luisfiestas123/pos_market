@@ -18,21 +18,21 @@
             <a href="{{ route('pos.index') }}" class="ml-auto rounded bg-green-600 px-4 py-2 text-white">Ir al POS</a>
         </form>
         <div class="overflow-x-auto rounded bg-white shadow">
-            <table class="w-full text-sm">
+            <table class="cards w-full text-sm">
                 <thead class="bg-gray-50 text-left"><tr><th class="p-2">Comprobante</th><th>Fecha</th><th>Cliente</th><th class="text-right">Total</th><th>SUNAT</th><th>Estado</th><th></th></tr></thead>
                 <tbody>
                 @foreach ($sales as $s)
                     @php($badge = ['accepted'=>'bg-green-100 text-green-800','pending'=>'bg-yellow-100 text-yellow-800','rejected'=>'bg-red-100 text-red-800','error'=>'bg-orange-100 text-orange-800','not_applicable'=>'bg-gray-100 text-gray-600'][$s->sunat_status->value])
                     <tr class="border-t {{ $s->status === 'voided' ? 'text-gray-400 line-through' : '' }}">
-                        <td class="p-2"><a class="text-indigo-600" href="{{ route('sales.show', $s) }}">{{ strtoupper(substr($s->document_type->value, 0, 3)) }} {{ $s->full_number }}</a></td>
-                        <td>{{ $s->issue_date->format('d/m/Y') }} {{ substr($s->issue_time, 0, 5) }}</td>
-                        <td>{{ $s->customer?->name }}</td>
-                        <td class="text-right">S/ {{ number_format($s->total, 2) }}
+                        <td class="card-title p-2"><a class="text-indigo-600" href="{{ route('sales.show', $s) }}">{{ strtoupper(substr($s->document_type->value, 0, 3)) }} {{ $s->full_number }}</a></td>
+                        <td data-label="Fecha">{{ $s->issue_date->format('d/m/Y') }} {{ substr($s->issue_time, 0, 5) }}</td>
+                        <td data-label="Cliente">{{ $s->customer?->name ?: '—' }}</td>
+                        <td class="text-right" data-label="Total">S/ {{ number_format($s->total, 2) }}
                             @if ($s->discount_amount > 0)<div class="text-xs text-amber-700 no-underline" title="{{ $s->discount_reason }}">Desc. S/ {{ number_format($s->discount_amount, 2) }}</div>@endif
                         </td>
-                        <td><span class="rounded px-2 py-0.5 text-xs {{ $badge }}">{{ ['accepted'=>'Aceptado','pending'=>'Pendiente','rejected'=>'Rechazado','error'=>'Error','not_applicable'=>'—'][$s->sunat_status->value] }}</span></td>
-                        <td>{{ $s->status === 'voided' ? 'Anulada' : 'Emitida' }}</td>
-                        <td class="p-2 text-right"><a class="text-indigo-600" target="_blank" href="{{ route('sales.pdf', $s) }}">PDF</a></td>
+                        <td data-label="SUNAT"><span class="rounded px-2 py-0.5 text-xs {{ $badge }}">{{ ['accepted'=>'Aceptado','pending'=>'Pendiente','rejected'=>'Rechazado','error'=>'Error','not_applicable'=>'—'][$s->sunat_status->value] }}</span></td>
+                        <td data-label="Estado">{{ $s->status === 'voided' ? 'Anulada' : 'Emitida' }}</td>
+                        <td class="card-actions p-2 text-right"><a class="text-indigo-600" target="_blank" href="{{ route('sales.pdf', $s) }}">PDF</a></td>
                     </tr>
                 @endforeach
                 </tbody>

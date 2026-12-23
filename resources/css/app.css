@@ -19,3 +19,20 @@
         -webkit-overflow-scrolling: touch;
     }
 }
+
+/* Listas: en el celular cada fila se ve como una tarjeta, con el nombre de cada dato a la izquierda.
+   Cada celda lleva data-label; la de título lleva .card-title y la de botones .card-actions. */
+@media (max-width: 639px) {
+    table.cards, table.cards tbody, table.cards tr, table.cards td { display: block; width: 100%; box-sizing: border-box; }
+    table.cards { overflow: visible; }
+    table.cards thead { display: none; }
+    table.cards tr { display: flex; flex-direction: column; padding: .75rem 1rem; }
+    table.cards tr + tr { border-top: 1px solid #e5e7eb; }
+    table.cards td { padding: .2rem 0 !important; text-align: right; overflow-wrap: anywhere; }
+    table.cards td[data-label]::before { content: attr(data-label); float: left; margin-right: 1rem; color: #4b5563; font-size: .8rem; text-align: left; }
+    table.cards td::after { content: ""; display: block; clear: both; }
+    table.cards td:not([data-label]) { text-align: left; }
+    table.cards td.card-title { order: -1; font-size: 1rem; font-weight: 600; padding-bottom: .35rem !important; }
+    table.cards td.card-actions { text-align: right; padding-top: .6rem !important; }
+    table.cards td.card-actions > * { margin-left: 1.25rem; }
+}

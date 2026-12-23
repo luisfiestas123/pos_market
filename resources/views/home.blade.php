@@ -1,8 +1,8 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="text-xl font-semibold">Inicio</h2></x-slot>
     @php($money = fn ($v) => 'S/ '.number_format((float) $v, 2))
-    <div class="mx-auto grid max-w-3xl gap-4 p-4 lg:max-w-7xl lg:grid-cols-3 lg:items-start">
-    <div class="space-y-4">
+    <div class="mx-auto grid max-w-3xl grid-cols-1 gap-4 p-4 lg:max-w-7xl lg:grid-cols-3 lg:items-start">
+    <div class="min-w-0 space-y-4">
         @include('partials.flash')
 
         @if ($cash && $cash->opened_at->lt(today()))
@@ -45,7 +45,7 @@
     </div>
 
     {{-- Gráficos y próximas entregas: a la derecha en computadora, debajo en la tablet --}}
-    <div class="space-y-4 lg:col-span-2">
+    <div class="min-w-0 space-y-4 lg:col-span-2">
         @if ($charts)
             @php($m = $charts['month'])
             <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Este mes">

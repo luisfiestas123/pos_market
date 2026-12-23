@@ -1,4 +1,4 @@
-# Respaldo completo de CaserIA: base de datos, storage/app/private (XML, CDR, certificados),
+# Respaldo completo de CaserIA: base de datos, storage/app/private (XML, CDR, certificados, fotos del taller, logos),
 # imagenes de productos y .env (contiene APP_KEY, necesaria para leer las credenciales cifradas).
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\respaldo.ps1
@@ -43,7 +43,7 @@ try {
     if (-not $termino -or -not $ventas) { throw 'El respaldo de la base esta incompleto' }
 
     Copy-Item -LiteralPath (Join-Path $proyecto '.env') -Destination (Join-Path $trabajo 'env.txt')
-    foreach ($carpeta in 'private\sunat', 'private\certs', 'public') {
+    foreach ($carpeta in 'private\sunat', 'private\certs', 'private\intakes', 'private\brand', 'public') {
         $origen = Join-Path $proyecto "storage\app\$carpeta"
         if (Test-Path -LiteralPath $origen) {
             $copia = Join-Path $trabajo "storage\app\$carpeta"

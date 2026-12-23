@@ -11,9 +11,16 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('users.index', ['users' => User::with('branch')->orderBy('name')->get()]);
+        $term = trim($request->string('q')->toString());
+        $like = '%'.addcslashes($term, '%_\\').'%';
+
+        return view('users.index', ['users' => User::with('branch')
+            ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)))
+            ->when(in_array($request->query('role'), ['admin', 'manager', 'cashier'], true), fn ($q) => $q->where('role', $request->query('role')))
+            ->when(in_array($request->query('state'), ['active', 'inactive'], true), fn ($q) => $q->where('is_active', $request->query('state') === 'active'))
+            ->orderBy('name')->paginate(25)->withQueryString()]);
     }
 
     public function create(): View
