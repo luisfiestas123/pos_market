@@ -74,6 +74,15 @@
                 setInterval(keep, 10 * 60 * 1000);
             })();
 
+            // Ticketera Bluetooth vinculada a la tablet o celular: se imprime con la app RawBT (Android).
+            // Si la app no está instalada, Android abre la Play Store para instalarla.
+            window.rawbt = function (job) {
+                if (!job) return;
+                window.location.href = /android/i.test(navigator.userAgent)
+                    ? 'intent:base64,' + job + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;'
+                    : 'rawbt:base64,' + job;
+            };
+
             // Estado del menú lateral. En el POS parte contraído y en las demás pantallas abierto;
             // si el usuario lo cambia, se recuerda por separado para el POS y para el resto.
             function shell(isPos) {

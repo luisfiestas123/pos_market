@@ -44,7 +44,7 @@ class PrinterSettingsController extends Controller
             return back()->withInput()->withErrors(['printer' => 'No se pudo imprimir la prueba: '.$e->getMessage()]);
         }
 
-        return back()->withInput()->with('status', 'Ticket de prueba enviado. Si salió completo y con tildes, guarda la configuración.');
+        return back()->withInput()->with('status', 'Ticket de prueba enviado. Si salió completo y con tildes, guarda la configuración.')->with('rawbt', $printer->deviceJob());
     }
 
     /** @return array<string,mixed> */

@@ -11,6 +11,7 @@ class PrinterSetting extends Model
         'windows' => 'USB: impresora instalada en Windows y compartida',
         'serial' => 'Puerto COM / Bluetooth / LPT / archivo',
         'browser' => 'Solo desde el navegador (sistema en la web)',
+        'rawbt' => 'Bluetooth de la tablet o celular (app RawBT)',
     ];
 
     public const PAPERS = ['58' => '58 mm (32 columnas)', '80' => '80 mm (48 columnas)', 'custom' => 'Personalizado'];
@@ -72,6 +73,7 @@ class PrinterSetting extends Model
             'network' => filled($this->host),
             'windows' => filled($this->share_name),
             'serial' => filled($this->device),
+            'rawbt' => true,
             default => false,
         };
     }
@@ -83,6 +85,7 @@ class PrinterSetting extends Model
             'network' => "{$this->host}:{$this->port}",
             'windows' => (string) $this->share_name,
             'serial' => (string) $this->device,
+            'rawbt' => 'App RawBT del equipo que imprime',
             default => '—',
         };
     }

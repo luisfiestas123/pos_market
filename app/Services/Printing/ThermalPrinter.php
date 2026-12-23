@@ -35,6 +35,12 @@ class ThermalPrinter
         $this->transport->send($s ?? $this->settings(), $bytes);
     }
 
+    /** Con la conexión RawBT: lo que el navegador debe pasarle a la app (base64), o null si ya se imprimió desde el servidor. */
+    public function deviceJob(): ?string
+    {
+        return $this->transport->takeDeviceJob();
+    }
+
     /** Ticket de prueba: comprueba conexión, tildes, código de barras y QR. */
     public function printTest(?PrinterSetting $s = null, string $store = 'CaserIA'): void
     {

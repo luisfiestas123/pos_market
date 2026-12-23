@@ -254,6 +254,7 @@
                         const d = await r.json().catch(() => ({}));
                         if (!r.ok) { this.error = d.errors ? Object.values(d.errors).flat()[0] : (d.message || 'No se pudo imprimir.'); return; }
                         this.ok = d.message;
+                        if (d.rawbt) window.rawbt(d.rawbt);
                     } catch (e) {
                         this.error = 'Error de conexión. Intenta nuevamente.';
                     } finally {

@@ -108,7 +108,11 @@ class SaleController extends Controller
 
         $message = $copies > 1 ? "Comprobante enviado a la ticketera ({$copies} copias)." : 'Comprobante enviado a la ticketera.';
 
-        return $request->expectsJson() ? response()->json(['message' => $message]) : back()->with('status', $message);
+        $job = $printer->deviceJob();
+
+        return $request->expectsJson()
+            ? response()->json(['message' => $message, 'rawbt' => $job])
+            : back()->with('status', $message)->with('rawbt', $job);
     }
 
     public function void(Request $request, Sale $sale): RedirectResponse

@@ -259,4 +259,33 @@ class PrinterTest extends TestCase
             ->postJson(route('labels.print'), ['items' => [['product_id' => $product->id, 'qty' => 1]]])
             ->assertForbidden();
     }
+
+    // ---- Ticketera Bluetooth de la tablet (app RawBT) ----
+
+    public function test_rawbt_keeps_the_bytes_for_the_browser_instead_of_opening_a_port(): void
+    {
+        $transport = new PrinterTransport();
+        $transport->send(new PrinterSetting(['connection' => 'rawbt']), "HOLA\x1DV\x01");
+
+        $this->assertSame(base64_encode("HOLA\x1DV\x01"), $transport->takeDeviceJob());
+        $this->assertNull($transport->takeDeviceJob()); // se entrega una sola vez
+    }
+
+    public function test_rawbt_test_ticket_and_labels_reach_the_browser(): void
+    {
+        $admin = $this->user('admin');
+
+        $this->actingAs($admin)->post(route('printer.update'), $this->form(['connection' => 'rawbt', 'device' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(PrinterSetting::current()->isConfigured());
+
+        $this->actingAs($admin)->post(route('printer.test'), $this->form(['connection' => 'rawbt', 'device' => '']))
+            ->assertSessionHas('rawbt', fn ($job) => str_contains(base64_decode($job), 'PRUEBA'));
+
+        $product = Product::create(['code' => 'RB-1', 'name' => 'Coleta RawBT', 'sale_price' => 50, 'cost_price' => 20, 'igv_affectation' => '10']);
+        $job = $this->actingAs($admin)->postJson(route('labels.print'), ['items' => [['product_id' => $product->id, 'qty' => 1]], 'show_name' => true])
+            ->assertOk()->json('rawbt');
+        $this->assertNotEmpty($job);
+        $this->assertStringContainsString("\x1DV", base64_decode($job));
+    }
 }

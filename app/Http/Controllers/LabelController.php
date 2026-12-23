@@ -173,6 +173,6 @@ class LabelController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['message' => $count === 1 ? 'Se envió 1 etiqueta a la ticketera.' : "Se enviaron {$count} etiquetas a la ticketera."]);
+        return response()->json(['message' => $count === 1 ? 'Se envió 1 etiqueta a la ticketera.' : "Se enviaron {$count} etiquetas a la ticketera.", 'rawbt' => $printer->deviceJob()]);
     }
 }

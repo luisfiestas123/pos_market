@@ -7,6 +7,18 @@ use App\Models\PrinterSetting;
 /** Envía los bytes ESC/POS a la ticketera por red, por impresora compartida de Windows o por puerto serie/archivo. */
 class PrinterTransport
 {
+    /** Bytes que imprimirá la tablet o celular con la app RawBT (el servidor no ve esa ticketera: el navegador se los pasa). */
+    private string $deviceBytes = '';
+
+    /** Entrega (una sola vez) lo que debe imprimir la tablet o celular, en base64, o null si no hay nada. */
+    public function takeDeviceJob(): ?string
+    {
+        $bytes = $this->deviceBytes;
+        $this->deviceBytes = '';
+
+        return $bytes === '' ? null : base64_encode($bytes);
+    }
+
     public function send(PrinterSetting $s, string $data): void
     {
         if (! $s->isConfigured()) {
@@ -17,6 +29,7 @@ class PrinterTransport
             'network' => $this->network((string) $s->host, (int) ($s->port ?: 9100), $data),
             'windows' => $this->windows((string) $s->share_name, $data),
             'serial' => $this->serial((string) $s->device, (int) ($s->baud ?: 9600), $data),
+            'rawbt' => $this->deviceBytes .= $data,
             default => throw new PrinterException('Tipo de conexión no válido.'),
         };
     }
@@ -76,7 +89,7 @@ class PrinterTransport
 
         $handle = @fopen($target, 'wb');
         if (! $handle) {
-            throw new PrinterException("No se pudo abrir «{$device}». Revisa el nombre del puerto (por ejemplo COM3) y que ningún otro programa lo esté usando.");
+            throw new PrinterException("No se pudo abrir «{$device}». Revisa el nombre del puerto (por ejemplo COM3) y que ningún otro programa lo esté usando. Este puerto es de la PC donde corre el sistema: si la ticketera Bluetooth está vinculada a la tablet o al celular, elige «Bluetooth de la tablet o celular (app RawBT)» en Ajustes → Impresora.");
         }
 
         try {

@@ -59,7 +59,17 @@
                         @endforeach
                     </select>
                 </label>
-                <p class="text-xs text-gray-500 sm:col-span-3">Sirve para puertos COM, impresoras Bluetooth (aparecen como un puerto COM al emparejarlas), LPT1 o, en Linux, /dev/usb/lp0.</p>
+                <p class="text-xs text-gray-500 sm:col-span-3">Sirve para puertos COM <b>de la PC donde corre el sistema</b>: impresoras Bluetooth vinculadas a esa PC (Windows les asigna un puerto COM «saliente»), LPT1 o, en Linux, /dev/usb/lp0. Si la ticketera está vinculada a la tablet o al celular, usa la opción RawBT.</p>
+            </div>
+
+            <div x-show="connection === 'rawbt'" class="space-y-1 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+                <p class="font-semibold">Para la ticketera Bluetooth que usa la tablet o el celular:</p>
+                <ol class="list-decimal space-y-1 pl-5">
+                    <li>Enciende la ticketera y vincúlala en la tablet: Ajustes → Bluetooth → elige la impresora (clave usual 0000 o 1234).</li>
+                    <li>Instala la app <b>RawBT</b> desde la Play Store. Ábrela, entra a ajustes, elige «Bluetooth» y la impresora, y toca «Test» para probar.</li>
+                    <li>Vuelve aquí desde Chrome en la tablet, elige el papel y toca «Imprimir prueba». La primera vez Android puede preguntar con qué abrir: elige RawBT y «Siempre».</li>
+                </ol>
+                <p class="text-xs">Cada tablet o celular que imprima necesita su ticketera vinculada y RawBT instalada. Desde la PC no se puede imprimir con esta opción.</p>
             </div>
 
             <p x-show="connection === 'browser'" class="text-xs text-gray-500">La ticketera se instala en la PC de la caja y el ticket se imprime desde el navegador (Chrome). Elige abajo el papel para que el PDF salga a la medida.</p>

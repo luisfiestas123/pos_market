@@ -778,6 +778,7 @@
                         });
                         const d = await r.json().catch(() => ({}));
                         if (!r.ok) this.error = (d.message || 'No se pudo imprimir el comprobante.') + retry;
+                        else if (d.rawbt) window.rawbt(d.rawbt);
                     } catch (e) {
                         this.error = 'No se pudo comunicar con la impresora.' + retry;
                     }
