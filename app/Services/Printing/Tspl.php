@@ -46,6 +46,11 @@ class Tspl extends LabelScript
         return self::pickFont(self::FONTS, $height)[2];
     }
 
+    public function fontHeight(int $height): int
+    {
+        return self::pickFont(self::FONTS, $height)[3];
+    }
+
     public function text(int $x, int $y, int $width, int $height, string $text): int
     {
         [$font, $mul, $cw, $ch] = self::pickFont(self::FONTS, $height);

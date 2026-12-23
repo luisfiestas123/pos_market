@@ -45,7 +45,12 @@ class Zpl extends LabelScript
 
     public function charWidth(int $height): int
     {
-        return max(1, (int) round($height * 0.55));
+        return max(1, (int) round($height * 0.62));
+    }
+
+    public function fontHeight(int $height): int
+    {
+        return $height;
     }
 
     public function text(int $x, int $y, int $width, int $height, string $text): int

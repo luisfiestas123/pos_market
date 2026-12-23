@@ -3,9 +3,10 @@
 namespace App\Services\Printing;
 
 /**
- * Reparte el contenido de un sticker en el espacio que hay, para cualquier medida de rollo.
- * Si no entra todo, deja fuera primero la fecha, luego la tienda, la moto o categoría y la segunda línea del nombre.
- * El código de barras se lleva el espacio que sobra.
+ * Reparte el contenido de un sticker en todo el espacio que hay, para cualquier medida de rollo.
+ * Busca el tamaño de letra más grande con el que entra todo, deja márgenes parejos y reparte el aire sobrante.
+ * Si ni con la letra más chica entra, deja fuera primero la fecha, luego la tienda, la moto o categoría
+ * y la segunda línea del nombre.
  */
 class LabelLayout
 {
@@ -56,68 +57,127 @@ class LabelLayout
         $label = $item['label'];
         $on = fn (string $k) => (bool) ($flags[$k] ?? true);
 
-        $heightMm = $sc->heightMm();
-        $margin = (int) round(min(2.0, max(1.0, $heightMm * 0.04)) * $dpm);
-        $x = max(0, $left + $margin + (int) round((float) ($sc->offsetXmm()) * $dpm));
+        // Márgenes: 6 % del lado más corto, entre 1,5 y 4 mm
+        $short = min($sc->widthMm(), $sc->heightMm());
+        $margin = (int) round(max(1.5, min(4.0, $short * 0.06)) * $dpm);
+        $x = max(0, $left + $margin + (int) round($sc->offsetXmm() * $dpm));
         $width = $sc->dots($sc->widthMm()) - 2 * $margin;
-        $top = max(0, $margin + (int) round((float) $sc->offsetYmm() * $dpm));
-        $bottom = $sc->dots($heightMm) - $margin;
-
-        // Tamaño de letra según el alto del sticker (en mm), para que quepa en rollos chicos
-        $f = max(0.55, min(1.3, $heightMm / 50));
-        $mm = fn (float $v) => (int) round($v * $f * $dpm);
-        $gap = max(2, $mm(0.6));
-
-        $nameH = $mm(3.2);
-        $nameLines = EscPos::wrap((string) $label['name'], max(1, intdiv($width, $sc->charWidth($nameH))));
-        $rows = [];
-        if ($on('show_store') && ($label['store'] ?? '') !== '') {
-            $rows['store'] = [$label['store'], $mm(2.6)];
-        }
-        if ($on('show_datetime')) {
-            $rows['date'] = ['Impreso: '.$label['printed_at'], max(12, $mm(1.6))];
-        }
-        if ($on('show_name')) {
-            $rows['name1'] = [$nameLines[0] ?? '', $nameH];
-            if (isset($nameLines[1])) {
-                $rows['name2'] = [$nameLines[1], $nameH];
-            }
-        }
-        if ($on('show_category') && ($label['detail'] ?? '') !== '') {
-            $rows['detail'] = [$label['detail_title'].': '.$label['detail'], $mm(2.6)];
-        }
-        $priceH = $on('show_price') ? $mm(4.2) : 0;
-        $readable = $on('show_code');
-        $codeH = $readable ? $sc->readableHeight() : 0;
-        $barMin = max(3 * $dpm, $mm(5));
-        $barMax = $mm(12.5);
-
-        // Lo que no entra se deja fuera, empezando por lo menos importante
-        $used = fn () => array_sum(array_map(fn ($r) => $r[1] + $gap, $rows));
-        foreach (['date', 'store', 'detail', 'name2'] as $drop) {
-            if ($top + $used() + $barMin + $codeH + ($priceH ? $priceH + $gap : 0) <= $bottom) {
-                break;
-            }
-            unset($rows[$drop]);
-        }
-
-        $y = $top;
-        foreach ($rows as [$text, $h]) {
-            $y += $sc->text($x, $y, $width, $h, $text) + $gap;
-        }
+        $top = max(0, $margin + (int) round($sc->offsetYmm() * $dpm));
+        $avail = $sc->dots($sc->heightMm()) - 2 * $margin;
 
         $value = LabelScript::plain($item['value']);
-        $barH = max($barMin, min($barMax, $bottom - $y - $codeH - ($priceH ? $priceH + $gap : 0) - $gap));
-        $narrow = max(1, intdiv($dpm, 4));
+        $texts = [
+            'store' => $on('show_store') ? (string) ($label['store'] ?? '') : '',
+            'date' => $on('show_datetime') ? 'Impreso: '.$label['printed_at'] : '',
+            'name' => $on('show_name') ? (string) $label['name'] : '',
+            'detail' => $on('show_category') && ($label['detail'] ?? '') !== '' ? $label['detail_title'].': '.$label['detail'] : '',
+            'code' => $on('show_code') ? $value : '',
+            'price' => $on('show_price') ? (string) $label['price'] : '',
+        ];
+
+        // Se prueba de la letra más grande a la más chica hasta que todo entre en el alto disponible
+        $dropOrder = ['date', 'store', 'detail', 'name2'];
+        // Primero se prefiere quitar datos antes que bajar de una letra legible (2,5 mm); solo al final se achica más
+        $plan = null;
+        foreach ([2.5, 1.2] as $minMm) {
+            for ($dropped = 0; $dropped <= count($dropOrder) && ! $plan; $dropped++) {
+                $skip = array_slice($dropOrder, 0, $dropped);
+                for ($u = (int) round(min(9.0, $sc->heightMm() / 5) * $dpm); $u >= (int) round($minMm * $dpm); $u--) {
+                    $try = self::plan($sc, $texts, $skip, $u, $width);
+                    if ($try['height'] <= $avail) {
+                        $plan = $try;
+                        break;
+                    }
+                }
+            }
+            if ($plan) {
+                break;
+            }
+        }
+        $plan ??= self::plan($sc, $texts, $dropOrder, (int) round(1.2 * $dpm), $width);
+
+        // El aire que sobra se reparte entre los bloques (con un tope, para que no queden muy separados)
+        $rows = $plan['rows'];
+        $joints = count(array_filter(array_slice($rows, 1), fn ($r) => empty($r['tight'])));
+        $extra = max(0, $avail - $plan['height']);
+        $spread = $joints > 0 ? min(intdiv($extra, $joints), (int) round(4 * $dpm)) : 0;
+        $y = $top + intdiv(max(0, $extra - $spread * $joints), 2);
+
+        foreach ($rows as $i => $row) {
+            if ($row['type'] === 'barcode') {
+                $barX = $x + max(0, intdiv($width - LabelScript::code128Width($value, $row['narrow']), 2));
+                $sc->barcode($barX, $y, $row['h'], $row['narrow'], false, $value);
+            } else {
+                $sc->text($x, $y, $width, $row['ask'], $row['text']);
+            }
+            $y += $row['h'] + (empty($rows[$i + 1]['tight']) ? $plan['gap'] + $spread : 2);
+        }
+    }
+
+    /**
+     * Calcula las filas y su alto total con la unidad de letra $u (puntos).
+     *
+     * @return array{rows:array<int,array<string,mixed>>,height:int,gap:int}
+     */
+    private static function plan(LabelScript $sc, array $texts, array $skip, int $u, int $width): array
+    {
+        $dpm = $sc->dpm();
+        $gap = max(2, (int) round($u * 0.25));
+        $rows = [];
+
+        // Alto de letra más grande (hasta $want) con el que el texto entra a lo ancho
+        $fit = function (string $text, float $want) use ($sc, $width): int {
+            $len = max(1, mb_strlen($text));
+            $h = max(8, (int) round($want));
+            while ($h > 8 && $sc->charWidth($h) * $len > $width) {
+                $h--;
+            }
+
+            return $h;
+        };
+        $add = function (string $text, int $ask) use (&$rows, $sc) {
+            $rows[] = ['type' => 'text', 'text' => $text, 'ask' => $ask, 'h' => $sc->fontHeight($ask)];
+        };
+
+        if ($texts['store'] !== '' && ! in_array('store', $skip, true)) {
+            $add($texts['store'], $fit($texts['store'], $u * 0.8));
+        }
+        if ($texts['date'] !== '' && ! in_array('date', $skip, true)) {
+            $add($texts['date'], $fit($texts['date'], $u * 0.5));
+        }
+        if ($texts['name'] !== '') {
+            $nameH = (int) round($u * 1.1);
+            $chars = max(1, intdiv($width, $sc->charWidth($nameH)));
+            // En una sola línea va todo lo que entre del nombre; en dos, partido por palabras
+            $lines = in_array('name2', $skip, true)
+                ? [mb_substr($texts['name'], 0, $chars)]
+                : array_slice(EscPos::wrap($texts['name'], $chars), 0, 2);
+            foreach ($lines as $line) {
+                $add($line, $nameH);
+            }
+        }
+        if ($texts['detail'] !== '' && ! in_array('detail', $skip, true)) {
+            $add($texts['detail'], $fit($texts['detail'], $u * 0.8));
+        }
+
+        // Código de barras: tan alto como 2,2 letras y tan ancho como permita el sticker (barras de 1 a 4 puntos)
+        $value = LabelScript::plain($texts['code'] !== '' ? $texts['code'] : 'X');
+        $narrow = max(1, intdiv($dpm, 2));
         while ($narrow > 1 && LabelScript::code128Width($value, $narrow) > $width) {
             $narrow--;
         }
-        $barX = $x + max(0, intdiv($width - LabelScript::code128Width($value, $narrow), 2));
-        $sc->barcode($barX, $y, $barH, $narrow, $readable, $value);
-        $y += $barH + $codeH + $gap;
+        $rows[] = ['type' => 'barcode', 'narrow' => $narrow, 'h' => max(3 * $dpm, min(30 * $dpm, (int) round($u * 2.2)))];
 
-        if ($priceH) {
-            $sc->text($x, $y, $width, $priceH, $label['price']);
+        if ($texts['code'] !== '') {
+            $add($texts['code'], $fit($texts['code'], $u * 0.65));
+            $rows[count($rows) - 1]['tight'] = true; // pegado a las barras
         }
+        if ($texts['price'] !== '') {
+            $add($texts['price'], $fit($texts['price'], $u * 1.6));
+        }
+
+        $height = array_sum(array_column($rows, 'h')) + $gap * (count($rows) - 1);
+
+        return ['rows' => $rows, 'height' => $height, 'gap' => $gap];
     }
 }

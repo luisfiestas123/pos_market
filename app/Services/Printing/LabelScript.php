@@ -123,6 +123,9 @@ abstract class LabelScript
     /** Ancho aproximado de un carácter con esa altura de letra, para saber cuánto texto entra. */
     abstract public function charWidth(int $height): int;
 
+    /** Alto real de la letra que se usará al pedir $height (las fuentes internas tienen tamaños fijos). */
+    abstract public function fontHeight(int $height): int;
+
     /** Código 128 empezando en $x. */
     abstract public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void;
 
@@ -172,7 +175,7 @@ abstract class LabelScript
     {
         $best = null;
         foreach ($fonts as $name => [$w, $h]) {
-            for ($mul = 1; $mul <= 3; $mul++) {
+            for ($mul = 1; $mul <= 8; $mul++) {
                 if ($h * $mul <= $height && (! $best || $h * $mul > $best[3] || ($h * $mul === $best[3] && $mul < $best[1]))) {
                     $best = [(string) $name, $mul, $w * $mul, $h * $mul];
                 }

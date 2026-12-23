@@ -344,7 +344,8 @@ class PrinterTest extends TestCase
 
         $out = $this->printSticker();
         $this->assertStringStartsWith("SIZE 76 mm,50 mm\r\nGAP 2 mm,0 mm", $out);
-        $this->assertStringContainsString('Carenado nandu Edicion', $out);   // sin tildes: la fuente interna no las tiene
+        $this->assertStringContainsString('nandu', $out);                    // sin tildes: la fuente interna no las tiene
+        $this->assertStringNotContainsString('ñandú', $out);
         $this->assertStringContainsString('BARCODE', $out);
         $this->assertStringContainsString('S/ 1,200.00', $out);
         $this->assertStringContainsString("PRINT 1,3\r\n", $out);           // 3 stickers iguales
@@ -359,7 +360,7 @@ class PrinterTest extends TestCase
         $this->assertStringContainsString('^PW400', $out);                     // 50 mm a 8 puntos por mm
         $this->assertStringContainsString('^LL240', $out);
         $this->assertStringContainsString('^MNM', $out);                       // rollo con marca negra
-        $this->assertStringContainsString('Carenado ñandú Edición', $out);     // ZPL sí imprime tildes
+        $this->assertStringContainsString('ñandú', $out);                      // ZPL sí imprime tildes
         $this->assertStringContainsString('^PQ2', $out);
 
         file_put_contents($this->file, '');
@@ -394,7 +395,7 @@ class PrinterTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('printer.test'), $this->stickerForm())->assertSessionHas('status');
         $out = file_get_contents($this->file);
-        $this->assertStringContainsString('PRUEBA DE STICKER', $out);
+        $this->assertStringContainsString('PRUEBA', $out);
         $this->assertStringContainsString('PRINT 1,1', $out);
         $this->assertSame(0, PrinterSetting::count());                    // la prueba no guarda nada
 

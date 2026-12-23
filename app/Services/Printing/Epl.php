@@ -52,6 +52,11 @@ class Epl extends LabelScript
         return self::pickFont($this->fonts(), $height)[2];
     }
 
+    public function fontHeight(int $height): int
+    {
+        return self::pickFont($this->fonts(), $height)[3];
+    }
+
     public function text(int $x, int $y, int $width, int $height, string $text): int
     {
         [$font, $mul, $cw, $ch] = self::pickFont($this->fonts(), $height);
