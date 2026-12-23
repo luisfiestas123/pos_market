@@ -77,8 +77,14 @@ class Tspl extends LabelScript
         return $ch;
     }
 
-    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void
+    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value, string $type = 'code128'): void
     {
+        if ($type === 'ean13') {
+            // La impresora calcula el dígito verificador: se mandan los 12 primeros
+            $this->line("BARCODE {$x},{$y},\"EAN13\",{$height},".($readable ? 1 : 0).",0,{$narrow},{$narrow},\"".substr($value, 0, 12).'"');
+
+            return;
+        }
         $value = self::plain($value);
         $this->line("BARCODE {$x},{$y},\"128\",{$height},".($readable ? 1 : 0).",0,{$narrow},{$narrow},\"{$value}\"");
     }

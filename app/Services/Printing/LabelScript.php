@@ -150,7 +150,8 @@ abstract class LabelScript
     abstract public function fontHeight(int $height): int;
 
     /** Código 128 empezando en $x. */
-    abstract public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void;
+    /** Código de barras: $type ean13 (13 dígitos, el más compacto) o code128 (cualquier texto). */
+    abstract public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value, string $type = 'code128'): void;
 
     /** Alto del número que va debajo de las barras. */
     public function readableHeight(): int
@@ -171,6 +172,18 @@ abstract class LabelScript
     }
 
     /** Ancho aproximado de un Código 128 en puntos (los números van de a dos por símbolo). */
+    /** Ancho del código en puntos, sin los márgenes en blanco. */
+    public static function symbolWidth(string $value, int $narrow, string $type): int
+    {
+        return $type === 'ean13' ? 95 * $narrow : self::code128Width($value, $narrow);
+    }
+
+    /** Margen en blanco que necesita el lector a cada lado (zona de silencio). */
+    public static function quietZone(int $narrow, string $type): int
+    {
+        return ($type === 'ean13' ? 9 : 10) * $narrow;
+    }
+
     public static function code128Width(string $value, int $narrow): int
     {
         $symbols = ctype_digit($value) ? (int) ceil(strlen($value) / 2) + 1 : strlen($value);

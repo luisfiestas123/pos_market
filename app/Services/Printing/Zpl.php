@@ -70,8 +70,13 @@ class Zpl extends LabelScript
         return $height;
     }
 
-    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void
+    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value, string $type = 'code128'): void
     {
+        if ($type === 'ean13') {
+            $this->line("^FO{$x},{$y}^BY{$narrow}^BEN,{$height},".($readable ? 'Y' : 'N').',N^FD'.substr($value, 0, 12).'^FS');
+
+            return;
+        }
         $value = self::escape(self::plain($value));
         $this->line("^FO{$x},{$y}^BY{$narrow}^BCN,{$height},".($readable ? 'Y' : 'N').",N,N,A^FD{$value}^FS");
     }

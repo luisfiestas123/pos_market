@@ -444,4 +444,24 @@ class PrinterTest extends TestCase
 
         $this->actingAs($admin)->post(route('printer.calibrate'), $this->form())->assertSessionHasErrors('printer');
     }
+
+    public function test_small_stickers_use_ean13_keep_the_date_and_reject_codes_that_do_not_fit(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('printer.update'), $this->stickerForm(['roll' => '30x20', 'label_width' => 30, 'label_height' => 20]))
+            ->assertSessionHasNoErrors();
+
+        $ean = Product::create(['code' => 'CC-R1', 'barcode' => '2000000000077', 'name' => 'Carenado completo R1 20102015', 'sale_price' => 1500, 'cost_price' => 600, 'igv_affectation' => '10']);
+        $this->actingAs($admin)->postJson(route('labels.print'), ['items' => [['product_id' => $ean->id, 'qty' => 1]]])->assertOk();
+        $out = file_get_contents($this->file);
+        $this->assertStringContainsString('"EAN13"', $out);                  // EAN-13: entra con barras legibles en 30 mm
+        $this->assertStringContainsString('"200000000007"', $out);           // 12 dígitos: el verificador lo pone la impresora
+        $this->assertMatchesRegularExpression('/BARCODE \d+,\d+,"EAN13",\d+,0,0,2,2,/', $out); // barras de 2 puntos, no de 1
+        $this->assertStringContainsString('Impreso:', $out);                // la fecha se mantiene si está marcada
+        $this->assertStringContainsString('S/ 1,500.00', $out);
+
+        $long = Product::create(['code' => 'CC-R1-2010-2015-NEGRO', 'name' => 'Carenado R1 negro', 'sale_price' => 1500, 'cost_price' => 600, 'igv_affectation' => '10']);
+        $this->actingAs($admin)->postJson(route('labels.print'), ['items' => [['product_id' => $long->id, 'qty' => 1]]])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'muy largo'));
+    }
 }

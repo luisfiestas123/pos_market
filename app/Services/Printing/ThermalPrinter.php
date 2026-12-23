@@ -52,8 +52,11 @@ class ThermalPrinter
         $cfg = ['name_chars' => 160, 'category_chars' => 80, 'store_chars' => 80];
         $rows = [];
         foreach ($items as $item) {
-            [$value] = LabelPdf::barcodeFor($item['product']);
-            $rows[] = ['label' => LabelPdf::labelFor($item['product'], $cfg, $meta, $generator), 'value' => $value, 'qty' => $item['qty']];
+            [$value, $type] = LabelPdf::barcodeFor($item['product']);
+            $rows[] = [
+                'label' => LabelPdf::labelFor($item['product'], $cfg, $meta, $generator), 'value' => $value, 'qty' => $item['qty'],
+                'type' => $type === BarcodeGeneratorSVG::TYPE_EAN_13 ? 'ean13' : 'code128',
+            ];
         }
 
         return LabelLayout::render(LabelScript::for($s), $rows, $flags);
@@ -81,7 +84,8 @@ class ThermalPrinter
                     'detail_title' => 'Rollo', 'detail' => sprintf('%s x %s mm %s', $s->label_width + 0, $s->label_height + 0, strtoupper((string) $s->language)),
                     'price' => 'S/ 12.50',
                 ],
-                'value' => 'PRUEBA01',
+                'value' => '2000000000015', // EAN-13 de prueba (el código más compacto, el que usan los productos)
+                'type' => 'ean13',
                 'qty' => $script->cols(), // una fila completa
             ];
             $this->send(LabelLayout::render($script, [$sample], []), $s);

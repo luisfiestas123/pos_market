@@ -66,24 +66,27 @@ class LabelLayout
         $avail = $sc->dots($sc->heightMm()) - 2 * $margin;
 
         $value = LabelScript::plain($item['value']);
+        $type = ($item['type'] ?? 'code128') === 'ean13' && preg_match('/^\d{13}$/', $value) ? 'ean13' : 'code128';
         $texts = [
             'store' => $on('show_store') ? (string) ($label['store'] ?? '') : '',
             'date' => $on('show_datetime') ? 'Impreso: '.$label['printed_at'] : '',
             'name' => $on('show_name') ? (string) $label['name'] : '',
             'detail' => $on('show_category') && ($label['detail'] ?? '') !== '' ? $label['detail_title'].': '.$label['detail'] : '',
             'code' => $on('show_code') ? $value : '',
+            'value' => $value,
             'price' => $on('show_price') ? (string) $label['price'] : '',
         ];
 
         // Se prueba de la letra más grande a la más chica hasta que todo entre en el alto disponible
-        $dropOrder = ['date', 'store', 'detail', 'name2'];
+        // Si no entra todo, se quita primero la tienda, luego la moto o categoría, la segunda línea del nombre y la fecha
+        $dropOrder = ['store', 'detail', 'name2', 'date'];
         // Primero se prefiere quitar datos antes que bajar de una letra legible (2,5 mm); solo al final se achica más
         $plan = null;
         foreach ([2.5, 1.2] as $minMm) {
             for ($dropped = 0; $dropped <= count($dropOrder) && ! $plan; $dropped++) {
                 $skip = array_slice($dropOrder, 0, $dropped);
                 for ($u = (int) round(min(9.0, $sc->heightMm() / 5) * $dpm); $u >= (int) round($minMm * $dpm); $u--) {
-                    $try = self::plan($sc, $texts, $skip, $u, $width);
+                    $try = self::plan($sc, $texts, $skip, $u, $width, $type, $margin);
                     if ($try['height'] <= $avail) {
                         $plan = $try;
                         break;
@@ -94,7 +97,7 @@ class LabelLayout
                 break;
             }
         }
-        $plan ??= self::plan($sc, $texts, $dropOrder, (int) round(1.2 * $dpm), $width);
+        $plan ??= self::plan($sc, $texts, $dropOrder, (int) round(1.2 * $dpm), $width, $type, $margin);
 
         // El aire que sobra se reparte entre los bloques (con un tope, para que no queden muy separados)
         $rows = $plan['rows'];
@@ -105,8 +108,8 @@ class LabelLayout
 
         foreach ($rows as $i => $row) {
             if ($row['type'] === 'barcode') {
-                $barX = $x + max(0, intdiv($width - LabelScript::code128Width($value, $row['narrow']), 2));
-                $sc->barcode($barX, $y, $row['h'], $row['narrow'], false, $value);
+                $barX = $x + max(0, intdiv($width - LabelScript::symbolWidth($value, $row['narrow'], $type), 2));
+                $sc->barcode($barX, $y, $row['h'], $row['narrow'], false, $value, $type);
             } else {
                 $sc->text($x, $y, $width, $row['ask'], $row['text']);
             }
@@ -119,7 +122,7 @@ class LabelLayout
      *
      * @return array{rows:array<int,array<string,mixed>>,height:int,gap:int}
      */
-    private static function plan(LabelScript $sc, array $texts, array $skip, int $u, int $width): array
+    private static function plan(LabelScript $sc, array $texts, array $skip, int $u, int $width, string $type = 'code128', int $margin = 0): array
     {
         $dpm = $sc->dpm();
         $gap = max(2, (int) round($u * 0.25));
@@ -160,11 +163,18 @@ class LabelLayout
             $add($texts['detail'], $fit($texts['detail'], $u * 0.8));
         }
 
-        // Código de barras: tan alto como 2,2 letras y tan ancho como permita el sticker (barras de 1 a 4 puntos)
-        $value = LabelScript::plain($texts['code'] !== '' ? $texts['code'] : 'X');
+        // Código de barras: tan alto como 2,2 letras y tan ancho como permita el sticker (barras de 1 a 4 puntos),
+        // dejando a cada lado el margen en blanco que necesita la pistola para leerlo (puede usar el margen del sticker)
+        $value = LabelScript::plain($texts['value']);
+        $fits = fn (int $n) => LabelScript::symbolWidth($value, $n, $type) <= $width
+            && LabelScript::symbolWidth($value, $n, $type) + 2 * LabelScript::quietZone($n, $type) <= $width + 2 * $margin;
         $narrow = max(1, intdiv($dpm, 2));
-        while ($narrow > 1 && LabelScript::code128Width($value, $narrow) > $width) {
+        while ($narrow > 1 && ! $fits($narrow)) {
             $narrow--;
+        }
+        if (! $fits(1) && LabelScript::symbolWidth($value, 1, $type) > $width) {
+            throw new PrinterException("El código «{$value}» es muy largo para un sticker de {$sc->widthMm()} mm de ancho: no se podría leer. "
+                .'Genérale un código de barras al producto (Productos → «Generar códigos de barras») o usa un rollo más ancho.');
         }
         $rows[] = ['type' => 'barcode', 'narrow' => $narrow, 'h' => max(3 * $dpm, min(30 * $dpm, (int) round($u * 2.2)))];
 

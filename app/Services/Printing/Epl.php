@@ -74,8 +74,13 @@ class Epl extends LabelScript
         return $ch;
     }
 
-    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value): void
+    public function barcode(int $x, int $y, int $height, int $narrow, bool $readable, string $value, string $type = 'code128'): void
     {
+        if ($type === 'ean13') {
+            $this->line("B{$x},{$y},0,E30,{$narrow},{$narrow},{$height},".($readable ? 'B' : 'N').',"'.substr($value, 0, 12).'"', "\n");
+
+            return;
+        }
         $value = str_replace('\\', '/', self::plain($value));
         $this->line("B{$x},{$y},0,1,{$narrow},{$narrow},{$height},".($readable ? 'B' : 'N').",\"{$value}\"", "\n");
     }
